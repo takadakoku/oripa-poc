@@ -1,0 +1,115 @@
+/* SPIKE DROP コンポーネント。昔の Flash ゲームの、縁の太いボタンと文字 */
+.spike-drop {
+    --ink: #1c1a18;
+    position: relative;
+    container-type: size;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #8c5f3a;
+    color: var(--ink);
+    font-family: "Luckiest Guy", "Hiragino Kaku Gothic StdN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    font-weight: 900;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+
+.spike-drop__canvas,
+.spike-drop__canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+
+.spike-drop__title,
+.spike-drop__skip,
+.spike-drop__end,
+.spike-drop__who { visibility: hidden; }
+
+.spike-drop[data-state="READY"] :is(.spike-drop__title, .spike-drop__who),
+.spike-drop[data-state="START"] .spike-drop__who,
+.spike-drop:is([data-state="START"], [data-state="FALLING"], [data-state="DAMAGING"], [data-state="LANDING"], [data-state="STRUGGLING"], [data-state="GAME_OVER"], [data-state="CARD_REVEAL"]) .spike-drop__skip,
+.spike-drop[data-state="FINISHED"] .spike-drop__end { visibility: visible; }
+
+.spike-drop__title {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: max(24px, 3%) 0 max(64px, 11%);
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.spike-drop__logo {
+    margin: 0;
+    color: #e5392f;
+    font-size: clamp(44px, 9.5vh, 84px);
+    line-height: 0.92;
+    text-align: center;
+    transform: rotate(-4deg);
+    -webkit-text-stroke: 0.2em var(--ink);
+    paint-order: stroke fill;
+}
+
+.spike-drop__who {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: max(18px, 4%);
+    margin: 0;
+    color: #fff;
+    font-size: 17px;
+    text-align: center;
+    -webkit-text-stroke: 5px var(--ink);
+    paint-order: stroke fill;
+    pointer-events: none;
+}
+
+.spike-drop__btn {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 3px solid var(--ink);
+    border-radius: 6px;
+    background: #e6e2d6;
+    box-shadow: inset 3px 3px 0 #fff, inset -3px -3px 0 #a9a393;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.spike-drop__btn:hover { background: #f4f1e6; }
+.spike-drop__btn:active { box-shadow: inset 3px 3px 0 #a9a393, inset -3px -3px 0 #fff; }
+.spike-drop__btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.spike-drop__btn--main {
+    min-height: 60px;
+    padding: 4px 40px 0;
+    background: #ffd21f;
+    box-shadow: inset 3px 3px 0 #fff3a8, inset -3px -3px 0 #c98f00;
+    font-size: 30px;
+}
+
+.spike-drop__btn--main:hover { background: #ffe04f; }
+
+.spike-drop__sound { position: absolute; top: 10px; left: 10px; }
+.spike-drop__skip { position: absolute; top: 10px; right: 10px; }
+
+.spike-drop__end {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 12px;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+
+/* 横向きのスマートフォン: 縦に並べると重なるため、左右の壁の上に置く */
+@container (max-height: 460px) and (min-aspect-ratio: 3 / 2) {
+    .spike-drop__title { flex-direction: row; justify-content: space-around; gap: 34%; padding: 0; }
+    .spike-drop__logo { font-size: 46px; }
+    .spike-drop__btn--main { padding-inline: 24px; }
+    .spike-drop__end { left: auto; right: 12px; flex-direction: column; }
+}
