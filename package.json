@@ -1,0 +1,20 @@
+{
+  "name": "oripa-poc",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/black-ops-one": "^5.3.1",
+    "@fontsource/rajdhani": "^5.3.1",
+    "gsap": "^3.15.1",
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

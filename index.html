@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2714%27 fill=%27%23ffd24a%27/%3E%3C/svg%3E">
+    <title>ORIPA SAMPLE</title>
+</head>
+<body>
+<div class="app">
+    <main class="stage-area">
+        <div class="stage" id="stage" data-state="loading">
+            <div class="game" id="game"></div>
+
+            <!-- ゲーム中 UI -->
+            <div class="hud" id="hud">
+                <div class="hud-top" data-hud="top">
+                    <div class="hud-stage">
+                        <span class="hud-stage__no" data-hud="stageNo"></span>
+                        <span class="hud-stage__name" data-hud="stageName"></span>
+                    </div>
+                    <div class="hud-kills"><span>KILLS</span><b data-hud="kills">0</b></div>
+                </div>
+                <div class="hud-boss" data-hud="boss">
+                    <div class="hud-boss__name"><span class="hud-boss__tag">BOSS</span><span data-hud="bossName"></span></div>
+                    <div class="hud-boss__bar">
+                        <i class="hud-boss__lag" data-hud="bossLag"></i>
+                        <i class="hud-boss__fill" data-hud="bossFill"></i>
+                    </div>
+                </div>
+                <div class="hud-vignette" data-hud="vignette"></div>
+                <div class="hud-banner" data-hud="banner">
+                    <div class="hud-banner__stripe" data-hud="bannerStripe"></div>
+                    <div class="hud-banner__text" data-hud="bannerText"></div>
+                    <div class="hud-banner__sub" data-hud="bannerSub"></div>
+                </div>
+                <div class="hud-warning" data-hud="warning">
+                    <div class="hud-warning__tape"></div>
+                    <div class="hud-warning__text">WARNING</div>
+                    <div class="hud-warning__sub">BOSS APPROACHING</div>
+                    <div class="hud-warning__tape"></div>
+                </div>
+                <div class="hud-bottom" data-hud="bottom">
+                    <div class="hud-gauge__label"><span>SQUAD POWER</span><b data-hud="gaugePct">0%</b></div>
+                    <div class="hud-gauge"><i class="hud-gauge__fill" data-hud="gaugeFill"></i></div>
+                </div>
+            </div>
+
+            <!-- 景品演出 -->
+            <div class="reveal" id="reveal">
+                <div class="reveal__backdrop" data-r="backdrop"></div>
+                <div class="reveal__rays" data-r="rays"></div>
+                <div class="reveal__pillar" data-r="pillar"></div>
+                <div class="reveal__card-wrap" data-r="wrap">
+                    <div class="reveal__aura" data-r="aura"></div>
+                    <div class="reveal__card" data-r="card">
+                        <div class="reveal__face reveal__face--back"><span>?</span></div>
+                        <div class="reveal__face reveal__face--front">
+                            <img data-r="img" alt="">
+                            <div class="reveal__shine" data-r="shine"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="reveal__particles" data-r="particles"></div>
+                <div class="reveal__info" data-r="info">
+                    <div class="reveal__rarity" data-r="rarity"></div>
+                    <div class="reveal__name" data-r="name"></div>
+                </div>
+                <div class="reveal__flash" data-r="flash"></div>
+            </div>
+
+            <!-- リザルト -->
+            <div class="result" id="result">
+                <div class="result__panel" data-res="panel">
+                    <div class="result__head" data-res="head">STAGE CLEAR</div>
+                    <div class="result__get" data-res="get">GET!</div>
+                    <div class="result__row">
+                        <span class="result__badge" data-res="badge"></span>
+                        <span class="result__name" data-res="name"></span>
+                    </div>
+                    <div class="result__stats">
+                        <span>KILLS <b data-res="kills">0</b></span>
+                        <span>TIME <b data-res="time">--</b></span>
+                    </div>
+                    <button class="result__btn" type="button" data-res="replay">REPLAY</button>
+                </div>
+            </div>
+
+            <!-- 待機画面 -->
+            <div class="idle" id="idle">
+                <div class="idle__logo">
+                    <strong data-title>ORIPA SAMPLE</strong>
+                </div>
+                <div class="idle__tap">TAP TO START</div>
+            </div>
+
+            <div class="paused-badge">PAUSED</div>
+        </div>
+    </main>
+    <nav class="panel" id="panel" aria-label="開発用操作パネル"></nav>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
