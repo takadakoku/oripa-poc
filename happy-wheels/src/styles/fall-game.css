@@ -1,0 +1,298 @@
+/* 組み込み先のサイトに影響しないよう、すべて .fall の内側に限定する。
+   サイズは画面幅に対する cqw で指定し、ゲーム画面と一緒に拡大縮小させる */
+.fall {
+    --ink: #120a10;
+    --bone: #fff1d6;
+    --blood: #c81414;
+    --plate: linear-gradient(#d6d6d0 50%, #b2b2aa 50%);
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: var(--bone);
+    font-family: Arial, 'MS PGothic', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+    line-height: 1.2;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fall *,
+.fall *::before,
+.fall *::after { box-sizing: border-box; }
+
+.fall__stage {
+    position: relative;
+    overflow: hidden;
+    background: #4a5254;
+    container-type: size;
+    isolation: isolate;
+}
+
+.fall__canvas,
+.fall__canvas canvas {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* --- 共通ボタン --- */
+.fall button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.fall .fall__btn {
+    min-height: 44px;
+    padding: 0.55em 1.5em;
+    border: 0.7cqw solid #000;
+    border-radius: 0;
+    background: var(--plate);
+    box-shadow: inset 0.6cqw 0.6cqw 0 #f4f4f0, inset -0.6cqw -0.6cqw 0 #66665f;
+    color: #000;
+    font-weight: 700;
+    font-size: 4.6cqw;
+}
+
+.fall .fall__btn:hover { background: #ffe14a; }
+.fall .fall__btn:active { box-shadow: inset 0.6cqw 0.6cqw 0 #66665f, inset -0.6cqw -0.6cqw 0 #f4f4f0; }
+.fall button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* --- 開始画面 --- */
+.fall__start {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7cqw;
+    padding-bottom: 16cqh;
+}
+
+.fall[data-state='idle'] .fall__start { display: flex; }
+
+.fall__title {
+    margin: 0;
+    font-weight: 900;
+    font-size: 15cqw;
+    line-height: 1.02;
+    text-align: center;
+    color: var(--blood);
+    -webkit-text-stroke: 2.2cqw #000;
+    paint-order: stroke fill;
+}
+
+.fall .fall__start .fall__btn {
+    font-family: 'Bangers', Impact, sans-serif;
+    font-weight: 400;
+    font-size: 10cqw;
+    letter-spacing: 0.06em;
+    padding: 0.2em 1.3em;
+}
+
+/* --- 落下中 --- */
+.fall .fall__skip {
+    position: absolute;
+    top: max(3cqw, env(safe-area-inset-top));
+    left: 7cqw;
+    z-index: 5;
+    display: none;
+    min-width: 64px;
+    min-height: 44px;
+    padding: 0 1em;
+    border: 0.5cqw solid #000;
+    border-radius: 0;
+    background: var(--plate);
+    box-shadow: inset 0.5cqw 0.5cqw 0 #f4f4f0, inset -0.5cqw -0.5cqw 0 #66665f;
+    color: #000;
+    font-weight: 700;
+    font-size: max(14px, 3.8cqw);
+}
+
+.fall[data-state='playing'] .fall__skip,
+.fall[data-state='revealing'] .fall__skip { display: block; }
+
+.fall__hud { display: none; }
+.fall[data-state='playing'] .fall__hud { display: block; }
+
+.hud__gauge {
+    position: absolute;
+    left: 1.6cqw;
+    top: 12cqh;
+    bottom: 12cqh;
+    width: 2.6cqw;
+    border: 0.5cqw solid #000;
+    background: #55554f;
+    overflow: hidden;
+}
+
+.hud__gauge i {
+    display: block;
+    height: 100%;
+    background: var(--blood);
+    transform: scaleY(0);
+    transform-origin: top;
+}
+
+.hud__panel {
+    position: absolute;
+    top: max(3cqw, env(safe-area-inset-top));
+    right: 3cqw;
+    min-width: 34cqw;
+    padding: 1.4cqw 2.6cqw 1.8cqw;
+    display: grid;
+    justify-items: end;
+    border: 0.5cqw solid #000;
+    background: rgb(18 10 16 / 78%);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.hud__label { font-size: max(11px, 2.8cqw); }
+.hud__score { font-size: 7.4cqw; line-height: 1.05; color: #ffe14a; }
+.hud__depth { font-size: max(12px, 3.6cqw); }
+
+.hud__combo {
+    position: absolute;
+    top: 25cqw;
+    right: 4cqw;
+    transform-origin: 100% 50%;
+    font-family: 'Bangers', Impact, sans-serif;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    color: #ffe14a;
+    -webkit-text-stroke: 0.18em #000;
+    paint-order: stroke fill;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+/* --- 結果画面 --- */
+.fall__result {
+    --rc: #fff;
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    visibility: hidden;
+}
+
+.fall__result.is-active { visibility: visible; }
+
+.result__shade,
+.result__flash {
+    position: absolute;
+    inset: 0;
+}
+
+.result__shade { background: radial-gradient(circle at 50% 54%, color-mix(in srgb, var(--rc) 20%, #0d070c), #0d070c 72%); }
+.result__flash { pointer-events: none; background: #fff3cf; visibility: hidden; }
+
+.result__rays {
+    position: absolute;
+    left: 50%;
+    top: 54%;
+    width: 240cqw;
+    height: 240cqw;
+    margin: -120cqw 0 0 -120cqw;
+    background: repeating-conic-gradient(color-mix(in srgb, var(--rc) 55%, transparent) 0 9deg, transparent 9deg 20deg);
+    -webkit-mask-image: radial-gradient(circle, #000 8%, transparent 48%);
+    mask-image: radial-gradient(circle, #000 8%, transparent 48%);
+}
+
+.result__body {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.6cqw;
+    padding-top: 9cqw;
+}
+
+.result__title,
+.result__score b,
+.result__rarity {
+    font-family: 'Bangers', Impact, sans-serif;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    paint-order: stroke fill;
+}
+
+.result__title {
+    margin: 0;
+    font-size: 14cqw;
+    color: var(--blood);
+    -webkit-text-stroke: 1.8cqw #000;
+}
+
+.is-goal .result__title { color: #ffd23c; }
+
+.result__score { display: grid; justify-items: center; }
+.result__score span { font-size: 3.8cqw; font-weight: 700; }
+.result__score b { font-size: 20cqw; color: #ffe14a; -webkit-text-stroke: 2.2cqw #000; }
+
+.result__card {
+    position: relative;
+    width: 47cqw;
+    aspect-ratio: 63 / 88;
+    perspective: 220cqw;
+}
+
+.result__inner {
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+}
+
+.result__face {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 3.2cqw;
+    overflow: hidden;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: #33203a;
+    box-shadow: 0 0 9cqw color-mix(in srgb, var(--rc) 45%, transparent);
+}
+
+.result__face--front span { padding: 4cqw; font-size: 5cqw; font-weight: 800; text-align: center; }
+.result__face--front img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.result__face--back {
+    transform: rotateY(180deg);
+    border: 2cqw solid var(--bone);
+    background: repeating-linear-gradient(45deg, #8e1022 0 4cqw, #a9152a 4cqw 8cqw);
+    font-family: 'Bangers', Impact, sans-serif;
+    font-size: 24cqw;
+}
+
+.result__sparks { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+
+.result__sparks i {
+    position: absolute;
+    width: 2cqw;
+    height: 2cqw;
+    border-radius: 50%;
+    background: var(--rc);
+    visibility: hidden;
+}
+
+.result__info { display: grid; justify-items: center; gap: 1cqw; text-align: center; }
+.result__rarity { font-size: 11cqw; color: var(--rc); -webkit-text-stroke: 1.6cqw var(--ink); }
+.result__name { font-size: 4.8cqw; font-weight: 800; }
+.result__prize { font-size: 5cqw; font-weight: 900; color: var(--rc); }
+
+.result__actions { display: flex; gap: 2.5cqw; }
+.fall .result__actions .fall__btn { padding: 0.5em 0.9em; font-size: 3.7cqw; white-space: nowrap; }
