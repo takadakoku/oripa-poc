@@ -15,7 +15,8 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 #bar select { flex: 0 1 200px; min-width: 0; padding: 0 8px; }
 #bar button { white-space: nowrap; }
 #bar button:last-child { flex-basis: 84px; }
-#bar div:last-child button { flex-basis: 70px; }
+#bar div:last-child button { flex-basis: 52px; padding: 0; }
+#bar div:last-child button:first-child { flex-basis: 84px; flex-shrink: 0; }
 #bar button:disabled { opacity: .35; cursor: default; }
 #bar button[aria-pressed="true"] { background: #eee; color: #1d1a18; }
 canvas { display: block; }

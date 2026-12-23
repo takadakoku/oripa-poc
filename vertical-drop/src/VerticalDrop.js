@@ -1,21 +1,21 @@
 import Phaser from 'phaser';
 import { CHARACTERS } from './characters.js';
-import { canEquip, canPremium, EQUIPMENT, pickCast } from './equipment.js';
-import { RARITIES } from './rarity.js';
+import { canEquip, canPremium, EQUIPMENT, pickCast, PREMIUM } from './equipment.js';
 import GameScene from './scenes/GameScene.js';
 import UIScene from './scenes/UIScene.js';
+import { ZONES } from './zones.js';
 
 /**
  * オリパ開封演出。渡した要素の大きさに合わせて表示する（要素には高さが必要）。
  *
- *   const drop = new VerticalDrop(element, { rarity: 'SSR', card: { name: 'カード名', image: '/card.png' } });
+ *   const drop = new VerticalDrop(element, { card: { name: 'カード名', image: '/card.png' } });
  *
- * rarity     N / R / SR / SSR / UR（必須。抽選はしない）
  * card       { name, image, ... }（必須。image を省略するか読み込めなければ、仮のカードを描く）
- * character  mustache / beard / visor / beanie（省略するとランダム） / seed ステージの種（省略するとランダム）
+ * zone       どの色まで落ちて終わるか。white / blue / yellow / green / red / gold（card.zone でも指定できる。省略するとランダム）
+ * seed       ステージの種（省略するとランダム）
  * equipment  none / bicycle / wheelchair / full_armor / underwear / stilts / parachute（card.equipment でも指定できる。省略するとランダム）
- * premium    true でレインボー発光の演出（card.premium でも指定できる。省略すると SR 以上でたまに出る）
- * onReveal({ rarity, card })  カードが出た瞬間 / onFinish({ rarity, card })  公開演出の終わり
+ * premium    true でレインボー発光の演出（card.premium でも指定できる。省略すると緑より深いときにたまに出る）
+ * onReveal({ card, zone, equipment, premium })  カードが出た瞬間 / onFinish(同じ)  公開演出の終わり
  */
 export default class VerticalDrop {
     constructor(element, options) {
@@ -54,7 +54,7 @@ export default class VerticalDrop {
         scale.setZoom(zoom); // 等倍のとき resize だけでは表示サイズが変わらないので、必ず後に呼ぶ
     }
 
-    /** 最初から演出する。options を渡すと、次の当選結果などに差し替える。省略すると同じ結果をもう一度見せる */
+    /** 最初から演出する。options を渡すと、次のカードなどに差し替える。省略すると同じ結果をもう一度見せる */
     play(options) {
         if (options) this.setOptions(options);
         if (!this.ready) return;
@@ -63,10 +63,14 @@ export default class VerticalDrop {
     }
 
     newRun() {
-        const { rarity, card, character, seed } = this.options;
-        const { equipment, premium } = this.cast;
+        const { card, character, seed } = this.options;
+        const { zone, equipment, premium, end: k } = this.cast;
         const n = seed ?? Math.floor(Math.random() * 2 ** 31);
-        return { rarity, card, seed: n, character: character ?? CHARACTERS[n % CHARACTERS.length], config: RARITIES[rarity], equipment, premium };
+        const [from, to] = ZONES[zone].end;
+        const low = premium ? Math.min(to, Math.max(from, PREMIUM.minEnd)) : from;
+        const end = low + (to - low) * k;
+        const config = { ...ZONES[zone], end, touch: end - ZONES[zone].lead };
+        return { card, seed: n, character: character ?? CHARACTERS[n % CHARACTERS.length], config, zone, equipment, premium };
     }
 
     /** 落下を省略して、すぐにカードを公開する。公開した後は何もしない */
@@ -75,23 +79,22 @@ export default class VerticalDrop {
         if (scene?.hero && this.game.scene.isActive('UIScene')) scene.skip();
     }
 
-    /** 間違った内容を当選結果として見せないよう、不正な値はエラーにする */
+    /** 間違った指定に気づけるよう、不正な値はエラーにする */
     setOptions(options) {
         const next = { ...this.options, ...options };
-        const { rarity, card, character } = next;
-        if (!Object.hasOwn(RARITIES, rarity)) throw new Error(`未定義のレアリティです: ${rarity}`);
+        const { card, character } = next;
         if (!card) throw new Error('card を指定してください');
-        if (card.rarity && card.rarity !== rarity) throw new Error(`rarity (${rarity}) と card.rarity (${card.rarity}) が一致していません`);
         if (character && !CHARACTERS.includes(character)) throw new Error(`未定義のキャラクターです: ${character}`);
-        // 装備と演出は、当選結果とは別に決める。ここで一度だけ決めて、もう一度見せるときも同じものを使う
-        const cast = pickCast(rarity, next.seed ?? Math.floor(Math.random() * 2 ** 31));
-        const equipment = next.equipment ?? card.equipment ?? cast.equipment;
-        const premium = next.premium ?? card.premium ?? cast.premium;
-        if (!Object.hasOwn(EQUIPMENT, equipment)) throw new Error(`未定義の装備です: ${equipment}`);
-        if (!canEquip(equipment, rarity)) throw new Error(`${rarity} では使えない装備です: ${equipment}`);
-        if (premium && !canPremium(rarity)) throw new Error(`${rarity} ではプレミアム演出を使えません`);
+        const zone = next.zone ?? card.zone;
+        const equipment = next.equipment ?? card.equipment;
+        const premium = next.premium ?? card.premium;
+        if (zone && !Object.hasOwn(ZONES, zone)) throw new Error(`未定義の色です: ${zone}`);
+        if (equipment && !Object.hasOwn(EQUIPMENT, equipment)) throw new Error(`未定義の装備です: ${equipment}`);
+        if (zone && equipment && !canEquip(equipment, zone)) throw new Error(`${zone} では使えない装備です: ${equipment}`);
+        if (zone && premium && !canPremium(zone)) throw new Error(`${zone} ではプレミアム演出を使えません`);
         this.options = next;
-        this.cast = { equipment, premium };
+        // ここで一度だけ決めて、もう一度見せるときも同じものを使う
+        this.cast = pickCast({ zone, equipment, premium }, next.seed ?? Math.floor(Math.random() * 2 ** 31));
     }
 
     destroy() {

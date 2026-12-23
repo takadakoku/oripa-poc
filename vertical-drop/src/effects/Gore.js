@@ -1,5 +1,6 @@
-import { GORE } from '../config.js';
+import { GORE, SIZE } from '../config.js';
 
+const FIT = SIZE / 1.4; // ここの絵は、SIZE が 1.4 のときの大きさで描いてある
 const RED = 0xd90f12;
 const DARK = 0x9b0a0f;
 const GUT = [0xe58a92, 0xb9525f];
@@ -38,7 +39,7 @@ export default class Gore {
         for (const [s, flow] of [[a, 2400], [b, 1300]]) this.stumps.push({ ...s, kind, angle: Math.atan2(s.y, s.x), flow, length: flow, wait: 0 });
         if (!GORE.organs) return;
         if (kind === 'waist') {
-            this.addGut(a, b, 15, 90);
+            this.addGut(a, b, Math.round(15 * FIT), 90 * FIT);
             this.addGut({ ...a, x: a.x + 4 }, null, 9);
             this.scatter(at, v, ['heart', 'liver', 'rib', 'rib', 'meat', 'meat', 'meat']);
         } else {
@@ -47,7 +48,7 @@ export default class Gore {
     }
 
     scatter(at, v, kinds) {
-        for (const kind of kinds) this.bits.push({ kind, x: at.x, y: at.y, vx: v.x + rand(-6, 6), vy: v.y * 0.8 - rand(1, 7), angle: rand(0, 6), spin: rand(-0.3, 0.3), size: rand(0.85, 1.2) });
+        for (const kind of kinds) this.bits.push({ kind, x: at.x, y: at.y, vx: v.x + rand(-6, 6), vy: v.y * 0.8 - rand(1, 7), angle: rand(0, 6), spin: rand(-0.3, 0.3), size: rand(0.85, 1.2) * FIT });
     }
 
     /** 腸。節をつないだひもで、両端が reach より離れると b の側が切れて垂れ下がる */
@@ -135,7 +136,7 @@ export default class Gore {
         const g = this.front.clear();
         for (const { nodes } of this.guts) {
             // 太い線と節で、でこぼこした腸に見せる
-            for (const [color, r, off] of [[GUT[1], 4.6, 0], [GUT[0], 3.5, -0.8]]) {
+            for (const [color, r, off] of [[GUT[1], 4.6 * FIT, 0], [GUT[0], 3.5 * FIT, -0.8]]) {
                 back.fillStyle(color);
                 back.lineStyle(r * 1.7, color).strokePoints(nodes.map((n) => ({ x: n.x, y: n.y + off })));
                 nodes.forEach((n, i) => back.fillCircle(n.x, n.y + off, r * (i % 2 ? 1.12 : 0.92)));
@@ -154,7 +155,7 @@ export default class Gore {
         const { view } = s.part;
         const c = Math.cos(view.rotation);
         const n = Math.sin(view.rotation);
-        const at = place(view.x + s.x * c - s.y * n, view.y + s.x * n + s.y * c, view.rotation + s.angle);
+        const at = place(view.x + s.x * c - s.y * n, view.y + s.x * n + s.y * c, view.rotation + s.angle, FIT);
         const k = { limb: 1, head: 1.15, waist: 1.75 }[s.kind];
         const draw = (color, ...p) => g.fillStyle(color).fillPoints(at(p), true);
         draw(RED, [-4, -5 * k], [1, -5.4 * k], [4, -3.6 * k], [2, -1.6 * k], [6, -0.6 * k], [2.4, 1 * k], [5, 3.4 * k], [1, 5.4 * k], [-4, 5 * k]);

@@ -6,7 +6,7 @@ import Sparks from '../effects/Sparks.js';
 import { buildBody, SIZE } from '../body.js';
 import { EQUIPMENT } from '../equipment.js';
 import Premium from '../objects/Premium.js';
-import { END_WINDOW } from '../rarity.js';
+import { END_WINDOW } from '../zones.js';
 import { planDrop } from '../jump.js';
 import { pointsAt } from '../points.js';
 import Random from '../random.js';
@@ -15,7 +15,7 @@ import Ragdoll from '../objects/Ragdoll.js';
 import Stage from '../objects/Stage.js';
 import Sound from '../systems/Sound.js';
 
-/** 自動で落下し、トゲに当たって壊れながら、レアリティごとに決まった場所で終わるまで */
+/** 自動で落下し、トゲに当たって壊れながら、はじめに決めた深さで終わるまで */
 export default class GameScene extends Phaser.Scene {
     constructor() {
         super({ key: 'GameScene', physics: { default: 'matter', matter: { autoUpdate: false, positionIterations: 8, constraintIterations: 12 } } });
@@ -31,15 +31,15 @@ export default class GameScene extends Phaser.Scene {
         const rnd = new Random(run.seed);
         for (let i = 0; i < 20; i++) rnd.next(); // 近い種どうしでも、最初から違う値になるように
         this.matter.world.setGravity(0, PHYSICS.gravity);
-        const { jumps, touch } = run.config;
-        const jump = jumps[Math.floor(rnd.next() * jumps.length)];
+        const { paths, touch } = run.config;
+        const path = paths[Math.floor(rnd.next() * paths.length)];
         const jitter = rnd.between(-120, 120);
         this.spec = EQUIPMENT[run.equipment];
         this.targets = this.planHits();
         const feet = buildBody(run.equipment).foot * SIZE;
         const hold = run.premium ? Premium.length / PHYSICS.step + 40 : 0;
-        this.plan = planDrop(jump, this.targets ? this.targets[0] : touch + jitter, feet, this.spec, hold);
-        this.stage = new Stage(this, this.spec.ledge ?? STEP_OFF.ledge);
+        this.plan = planDrop(path, this.targets ? this.targets[0] : touch + jitter, feet, this.spec, hold);
+        this.stage = new Stage(this, (this.spec.ledge ?? STEP_OFF.ledge) * SIZE);
         this.items = new Items(this, this.stage, run.seed);
         this.hero = new Ragdoll(this, START_X, START_Y - feet, rnd, run.character, run.equipment);
         this.hero.time = rnd.between(0, 4000); // 手足の振り始めを毎回変える
@@ -105,7 +105,7 @@ export default class GameScene extends Phaser.Scene {
         this.clock += PHYSICS.step;
         if (this.phase === 'wait') {
             // 止まった状態から、板を離れる速さになるまで加速する
-            const reach = this.spec.reach ?? STEP_OFF.reach;
+            const reach = (this.spec.reach ?? STEP_OFF.reach) * SIZE;
             const time = Math.max(STEP_OFF.time / PHYSICS.step, (2 * reach) / this.plan.speed);
             const k = Math.max(0, (this.clock - STEP_OFF.hold) / PHYSICS.step / time);
             if (k > 1) this.leave();
@@ -186,8 +186,8 @@ export default class GameScene extends Phaser.Scene {
     }
 
     /**
-     * 接触できる回数が決まっている装備の、当たる深さ。最後の 1 つが、レアリティで決まっている終わる深さになる。
-     * 物理演算の成り行きで終わる場所（＝見える当選結果）が変わらないように、当たる深さのほうを先に決めておく
+     * 接触できる回数が決まっている装備の、当たる深さ。最後の 1 つが、はじめに決めた終わる深さになる。
+     * 物理演算の成り行きで終わる場所が変わらないように、当たる深さのほうを先に決めておく
      */
     planHits() {
         const { maxSpikeHits, hitInterval } = this.spec;
@@ -213,7 +213,7 @@ export default class GameScene extends Phaser.Scene {
         const { hero, stage, run: { config: { end } } } = this;
         const goal = this.targets ? this.targets[this.hits] : end + 90;
         const steps = Math.max(1, (goal - hero.y) / (hero.fallCap * 0.94)); // 当たった直後は落ちるのが少し遅い
-        const reach = SPIKE.length + (this.targets ? this.spec.width[dir < 0 ? 0 : 1] : 22);
+        const reach = SPIKE.length + (this.targets ? this.spec.width[dir < 0 ? 0 : 1] : 16) * SIZE;
         const across = Math.max(30, dir > 0 ? stage.edgeAt(1, goal) - reach - hero.x : hero.x - stage.edgeAt(-1, goal) - reach);
         // 遅すぎるなら、壁の間を何度か往復する速さにする
         const trips = this.targets ? 1 : Math.max(1, Math.ceil((2.4 * steps) / across));
@@ -240,7 +240,7 @@ export default class GameScene extends Phaser.Scene {
         this.tear(hero.burst(config.finale));
     }
 
-    /** 落下を省略して、カードを公開する。当選結果は変わらない */
+    /** 落下を省略して、カードを公開する。カードは変わらない */
     skip() {
         if (this.revealed) return;
         const { end } = this.run.config;

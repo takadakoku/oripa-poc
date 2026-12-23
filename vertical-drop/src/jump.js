@@ -1,4 +1,4 @@
-import { AIR_DRAG, PHYSICS, SHAFT, SPIKE, START_X, START_Y, STEP_OFF, WIDTH } from './config.js';
+import { AIR_DRAG, PHYSICS, SHAFT, SIZE, SPIKE, START_X, START_Y, STEP_OFF, WIDTH } from './config.js';
 import { chuteSpeed } from './equipment.js';
 
 const G = PHYSICS.gravity * 0.001 * PHYSICS.step ** 2; // 1 step ごとに増える落下速度
@@ -7,7 +7,7 @@ const G = PHYSICS.gravity * 0.001 * PHYSICS.step ** 2; // 1 step ごとに増え
 function touchX(depth, side, width) {
     const { top, narrow: knee, gap: [wide, narrow] } = SHAFT;
     const half = (wide + (narrow - wide) * Math.min(1, (depth - top) / (knee - top))) / 2;
-    return WIDTH / 2 + side * Math.max(0, half - SPIKE.length - width[side < 0 ? 0 : 1]);
+    return WIDTH / 2 + side * Math.max(0, half - SPIKE.length - width[side < 0 ? 0 : 1] * SIZE);
 }
 
 /**
@@ -19,7 +19,7 @@ function touchX(depth, side, width) {
  * 返す at(t) は、板を離れてから t step 後の x。speed は離れる瞬間の横の速さ
  */
 export function planDrop({ side, slant }, depth, feet, spec, hold = 0) {
-    const from = START_X + (spec.reach ?? STEP_OFF.reach);
+    const from = START_X + (spec.reach ?? STEP_OFF.reach) * SIZE;
     // 縦穴の入口に着くまでの step 数
     let [air, y, v] = [0, START_Y - feet, 0];
     let fell = 0; // 落ち始めてからの step 数

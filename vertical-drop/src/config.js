@@ -4,12 +4,12 @@ export const MIN_VIEW_HEIGHT = 760; // 縦に最低限見せる範囲
 
 /**
  * まっすぐな縦穴。top から narrow へ、左右の壁の間隔が gap[0] から gap[1] まで一定の割合で狭くなり、その先は同じ幅で続く。
- * 必ず途中で終わるので、底はない。bottom は用意しておく長さで、いちばん深い終わり（UR）の下が画面に見えない深さにすること
+ * 必ず途中で終わるので、底はない。bottom は用意しておく長さで、いちばん深い終わり（金）の下が画面に見えない深さにすること
  */
 export const SHAFT = { top: 1300, narrow: 8900, bottom: 11300, gap: [500, 214] };
 /**
  * 背景の色。[始まる深さ, 色]。パチスロの期待度と同じく、白 → 青 → 黄 → 緑 → 赤 → 金 の順に上がる。色との境目は水平線。
- * 黄以外の境目は、画面左上のレアリティが上がる深さ（rarity.js の rankAt）に合わせてある。色を 2 つ以上並べると、金属のような濃淡になる
+ * どの色で終わるかは zones.js で決める。境目を動かしたら、そちらの end も合わせること。色を 2 つ以上並べると、金属のような濃淡になる
  */
 export const BANDS = [
     [1300, 0xf4f4f4], [2600, 0x2470ff], [3550, 0xffe600], [4500, 0x1fc437], [6500, 0xff4038],
@@ -17,7 +17,7 @@ export const BANDS = [
 ];
 /** 背景に置く文字。[深さ, 文字] */
 export const SIGNS = [[620, 'Good luck!'], [2250, 'Ouch!'], [3950, 'Mind the spikes'], [5700, 'Still falling...'], [7350, 'Hello?'], [8620, 'No way out']];
-/** 落ちるほど増えるポイント。見せるだけの数字で、当選結果とは関係ない */
+/** 落ちるほど増えるポイント。見せるだけの数字で、カードとは関係ない */
 export const POINTS = {
     unit: 'pt',
     from: 500, // 増え始める深さ
@@ -40,6 +40,8 @@ export const ITEMS = {
     pull: 135, // この距離まで近づくと、体に吸い寄せられる
     touch: 48, // この距離で拾う
 };
+/** 人と装備の大きさ。body.js の寸法、equipment.js の width・ledge・reach、切り口や内臓の絵に掛かる */
+export const SIZE = 1.1;
 export const START_Y = 330; // 最初に立っている、画面左の板の高さ
 export const START_X = 62; // 立つ位置
 export const AIR_DRAG = 0.008; // 空気抵抗
@@ -88,13 +90,13 @@ export const STEP_OFF = {
     hold: 750, // 踏み出し始めるまで(ms)
     time: 330, // 踏み出すのにかける、最短の時間(ms)。乗り物は端まで転がる分だけ長くなる
     speed: [2.6, 5], // 板を離れるときの、横の速さの範囲(px/step)
-    ledge: 10, // 立つ位置から板の端まで。乗り物などは equipment.js の ledge
-    reach: 14, // 踏み出して、体が前へ出る距離。乗り物などは equipment.js の reach
+    ledge: 7, // 立つ位置から板の端まで（SIZE を掛ける前）。乗り物などは equipment.js の ledge
+    reach: 10, // 踏み出して、体が前へ出る距離（SIZE を掛ける前）。乗り物などは equipment.js の reach
 };
 
 /** 体の分離。hits: 外れるまでに必要な、その部位への衝突の強さの合計 */
 export const BREAK = {
-    from: 1300, // この深さから外れ始める。回数の上限は rarity.js の tears
+    from: 1300, // この深さから外れ始める。回数の上限は zones.js の tears
     wait: 700, // 次に外れるまでの最短(ms)
     limb: 0.9,
     head: 1.6,

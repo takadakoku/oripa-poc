@@ -1,7 +1,8 @@
+import { SIZE } from './config.js';
 import { BIKE, CHAIR } from './gearArt.js';
 
 /** 体と装備の形。ここの長さは SIZE を掛ける前の値で、原点は胸の中心。物理（Ragdoll.js）とカードの絵（figure.js）の両方が使う */
-export const SIZE = 1.4;
+export { SIZE };
 
 /** 絵の中での、剛体の中心の位置（0〜1） */
 export const ORIGIN = {

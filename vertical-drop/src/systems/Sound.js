@@ -118,9 +118,9 @@ export default class Sound {
     rip() { this.hiss(1200, 4200, 0.25, 0.6, 0, 2); }
     blast() { this.tone('sine', 220, 45, 0.3, 0.8); this.voice(420, 900, 0.7, 0.6); this.tone('triangle', 300, 1500, 0.7, 0.18, 0.05); }
     rainbow() { this.notes([523, 659, 784, 1047, 1319, 1568, 2093], 0.08, 0.13); }
-    up(rank) { this.notes([440 + rank * 90, 660 + rank * 135], 0.08, 0.13); }
-    card(rank) {
+    up(zone) { this.notes([440 + zone * 75, 660 + zone * 112], 0.08, 0.13); }
+    card(zone) {
         this.hiss(400, 3200, 0.3, 0.35);
-        this.notes(rank < 2 ? [392, 523] : rank < 4 ? [523, 659, 784, 1047] : [523, 659, 784, 1047, 1319, 1568], 0.09, 0.15, 0.3);
+        this.notes(zone < 3 ? [392, 523] : zone < 5 ? [523, 659, 784, 1047] : [523, 659, 784, 1047, 1319, 1568], 0.09, 0.15, 0.3);
     }
 }

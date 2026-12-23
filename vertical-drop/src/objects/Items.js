@@ -7,7 +7,7 @@ const INK = 0x26211d;
 /** 縦穴に浮かぶ、ポイントが倍になるアイテム。近づくと体に吸い寄せられる。落ち方には影響しない */
 export default class Items {
     constructor(scene, stage, seed) {
-        // 落ち方の乱数とは分ける。置き方にはレアリティを使わない（結果が先に分からないように）
+        // 落ち方の乱数とは分ける。置き方には終わる深さを使わない（どこで終わるかが先に分からないように）
         const rnd = new Random(seed ^ 0x2f6e2b1);
         for (let i = 0; i < 20; i++) rnd.next();
         this.time = 0;
