@@ -1,0 +1,83 @@
+import Phaser from 'phaser';
+import { CHARACTERS } from './characters.js';
+import { RARITIES } from './rarity.js';
+import GameScene from './scenes/GameScene.js';
+import UIScene from './scenes/UIScene.js';
+
+/**
+ * オリパ開封演出。渡した要素の大きさに合わせて表示する（要素には高さが必要）。
+ *
+ *   const drop = new VerticalDrop(element, { rarity: 'SSR', card: { name: 'カード名', image: '/card.png' } });
+ *
+ * rarity     N / R / SR / SSR / UR（必須。抽選はしない）
+ * card       { name, image, ... }（必須。image を省略するか読み込めなければ、仮のカードを描く）
+ * character  mustache / beard / visor / beanie（省略するとランダム） / seed ステージの種（省略するとランダム）
+ * onReveal({ rarity, card })  カードが出た瞬間 / onFinish({ rarity, card })  公開演出の終わり
+ */
+export default class VerticalDrop {
+    constructor(element, options) {
+        this.setOptions(options);
+        this.element = element;
+        this.game = new Phaser.Game({
+            type: Phaser.AUTO,
+            parent: element,
+            backgroundColor: '#bfd3dc',
+            // 画面の解像度（最大 2 倍）で描き、CSS の大きさに縮めて見せる
+            scale: { mode: Phaser.Scale.NONE, ...this.measure() },
+            banner: false,
+        });
+        this.game.events.once('ready', () => {
+            // 後に足したものほど手前に出る
+            this.game.scene.add('GameScene', GameScene);
+            this.game.scene.add('UIScene', UIScene);
+            this.ready = true;
+            this.observer = new ResizeObserver(() => this.fit());
+            this.observer.observe(element);
+            this.play();
+        });
+    }
+
+    measure() {
+        const { clientWidth, clientHeight } = this.element;
+        const res = Math.min(2, window.devicePixelRatio || 1);
+        return { width: Math.max(1, Math.round(clientWidth * res)), height: Math.max(1, Math.round(clientHeight * res)), zoom: 1 / res };
+    }
+
+    fit() {
+        const { width, height, zoom } = this.measure();
+        const { scale } = this.game;
+        if (width < 2 || height < 2 || (width === scale.width && height === scale.height && zoom === scale.zoom)) return;
+        scale.resize(width, height);
+        scale.setZoom(zoom); // 等倍のとき resize だけでは表示サイズが変わらないので、必ず後に呼ぶ
+    }
+
+    /** 最初から演出する。options を渡すと、次の当選結果などに差し替える。省略すると同じ結果をもう一度見せる */
+    play(options) {
+        if (options) this.setOptions(options);
+        if (!this.ready) return;
+        this.game.scene.stop('UIScene');
+        this.game.scene.start('GameScene', { host: this, run: this.newRun() });
+    }
+
+    newRun() {
+        const { rarity, card, character, seed } = this.options;
+        const n = seed ?? Math.floor(Math.random() * 2 ** 31);
+        return { rarity, card, seed: n, character: character ?? CHARACTERS[n % CHARACTERS.length], config: RARITIES[rarity] };
+    }
+
+    /** 間違った内容を当選結果として見せないよう、不正な値はエラーにする */
+    setOptions(options) {
+        const next = { ...this.options, ...options };
+        const { rarity, card, character } = next;
+        if (!Object.hasOwn(RARITIES, rarity)) throw new Error(`未定義のレアリティです: ${rarity}`);
+        if (!card) throw new Error('card を指定してください');
+        if (card.rarity && card.rarity !== rarity) throw new Error(`rarity (${rarity}) と card.rarity (${card.rarity}) が一致していません`);
+        if (character && !CHARACTERS.includes(character)) throw new Error(`未定義のキャラクターです: ${character}`);
+        this.options = next;
+    }
+
+    destroy() {
+        this.observer?.disconnect();
+        this.game.destroy(true);
+    }
+}

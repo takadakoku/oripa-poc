@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VERTICAL DROP</title>
+<link rel="icon" href="data:,">
+<style>
+html, body { margin: 0; height: 100%; background: #4b4038; overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100dvh; }
+#game { flex: 1; min-height: 0; overflow: hidden; }
+#bar { display: flex; justify-content: center; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: #1d1a18; }
+#bar button { flex: 0 1 70px; min-height: 44px; border: 1px solid #77706a; border-radius: 6px; background: #1d1a18; color: #eee; font: 600 15px sans-serif; cursor: pointer; }
+#bar button[aria-pressed="true"] { background: #eee; color: #1d1a18; }
+canvas { display: block; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="bar"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
