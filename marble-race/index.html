@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Marble Oripa</title>
+<link rel="icon" href="data:,">
+<style>
+html, body { margin: 0; height: 100%; background: #050505; overflow: hidden; }
+#game { position: fixed; inset: 0; height: 100dvh; overflow: hidden; }
+#bar { position: fixed; left: 0; right: 0; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+#bar button {
+    pointer-events: auto; min-height: 44px; padding: 0 20px; border: 1px solid #ffffff55; border-radius: 22px;
+    background: #050505cc; color: #eee; font: 600 15px sans-serif; cursor: pointer;
+}
+#bar button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (orientation: landscape) { #bar { left: auto; right: 20px; flex-direction: column; } }
+canvas { display: block; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="bar">
+<button id="replay" type="button">最初から再生</button>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
