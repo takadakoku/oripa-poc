@@ -1,4 +1,4 @@
-import { PHYSICS } from '../config/gameConfig.js';
+import { MOTION, PHYSICS } from '../config/gameConfig.js';
 import { charKey } from '../graphics/characterArt.js';
 
 /** 衝突の分類。キャラクターのパーツどうしは同じ負の group なので当たらない */
@@ -39,11 +39,13 @@ export default class BodyPart {
         this.unit = spec.unit;
         this.key = (state) => charKey(id, spec.art, state);
         this.cooldown = 0;
+        this.pop = 0; // 当たった・外れた直後に 1 になり、0 に戻るまで絵が膨らむ
         const [w, h, ox, oy] = spec.box;
         this.view = scene.add.image(x, y, this.key(spec.art === 'head' ? 'calm' : 'ok'))
             .setOrigin((ox + this.center.x) / w, (oy + this.center.y) / h)
             .setDisplaySize(w, h)
             .setDepth(30 + spec.z * 0.1);
+        this.scale = { x: this.view.scaleX, y: this.view.scaleY };
         if (spec.shade) this.view.setTint(spec.shade);
         this.prev = { x: this.body.position.x, y: this.body.position.y, angle };
     }
@@ -64,6 +66,20 @@ export default class BodyPart {
         view.x = prev.x + (body.position.x - prev.x) * alpha;
         view.y = prev.y + (body.position.y - prev.y) * alpha;
         view.rotation = prev.angle + (body.angle - prev.angle) * alpha;
+    }
+
+    /** いまの見た目を anchor からの相対で覚える */
+    holdPose(anchor) {
+        const { view } = this;
+        this.pose = { x: view.x - anchor.view.x, y: view.y - anchor.view.y, rotation: view.rotation };
+        const k = 1 + this.pop * MOTION.pop;
+        view.setScale(this.scale.x * k, this.scale.y * k);
+    }
+
+    /** 覚えた形のまま、anchor に付いて動かす */
+    applyPose(anchor) {
+        const { view, pose } = this;
+        view.setPosition(anchor.view.x + pose.x, anchor.view.y + pose.y).setRotation(pose.rotation);
     }
 
     collide(on) {

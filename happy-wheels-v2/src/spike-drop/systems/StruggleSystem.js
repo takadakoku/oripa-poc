@@ -8,7 +8,7 @@ const LIMBS = ['armUpperL', 'armLowerL', 'armUpperR', 'armLowerR', 'legUpperL', 
  */
 export default class StruggleSystem {
     /** handlers.onDamage(unit) 小さな破損 / onDetach(unit) 分離させる / onKick() 暴れた / onEnd() 力尽きた */
-    constructor(hero, spike, { duration, detach }, rng, handlers) {
+    constructor(hero, spike, { struggleDuration: duration, struggleDetach: detach }, rng, handlers) {
         this.hero = hero;
         this.duration = duration;
         this.rng = rng;
@@ -58,15 +58,15 @@ export default class StruggleSystem {
         }
         if (time > this.detachAt[0]) {
             this.detachAt.shift();
-            // 乗り物が残っていれば、重みで先に落ちる
-            const unit = hero.isAttached('vehicle') ? 'vehicle' : this.pickUnit();
-            if (unit && hero.limbCount > 1) this.handlers.onDetach(unit);
+            // 乗り物が残っていれば、重みで先に落ちる。手足は、最後までもがけるように 1 本は残す
+            if (hero.isAttached('vehicle')) this.handlers.onDetach('vehicle');
+            else if (hero.wholeLimbs > 1) this.handlers.onDetach(this.pickUnit());
         }
     }
 
-    /** まだ付いている手足をどれか 1 つ */
+    /** まだ先まで揃っている手足をどれか 1 つ */
     pickUnit() {
-        const units = ['armL', 'armR', 'legL', 'legR'].filter((u) => this.hero.isAttached(u));
+        const units = ['armL', 'armR', 'legL', 'legR'].filter((u) => this.hero.hasLower(u));
         return units[Math.floor(this.rng() * units.length)] ?? null;
     }
 }

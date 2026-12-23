@@ -1,9 +1,9 @@
-import '@fontsource/luckiest-guy/latin-400.css';
 import './spike-drop.css';
 
 import Phaser from 'phaser';
 import { VIEW } from './config/gameConfig.js';
 import { RARITIES } from './config/rarityConfig.js';
+import { damageConfig } from './config/damageConfig.js';
 import { CHARACTERS } from './config/characterConfig.js';
 import BootScene from './scenes/BootScene.js';
 import GameScene from './scenes/GameScene.js';
@@ -70,20 +70,14 @@ export default class SpikeDropGame {
         this.boot($('.spike-drop__canvas'));
     }
 
-    async boot(parent) {
-        // 擬音に使うフォントを待つ（読めなくても先へ進む）
-        await Promise.race([
-            document.fonts.load('20px "Luckiest Guy"').catch(() => {}),
-            new Promise((r) => setTimeout(r, 1500)),
-        ]);
-        if (this.destroyed) return;
+    boot(parent) {
         const { width, height } = this.measure();
         this.game = new Phaser.Game({
             type: Phaser.AUTO,
             parent,
             width,
             height,
-            backgroundColor: '#8c5f3a',
+            backgroundColor: '#26262a',
             scale: { mode: Phaser.Scale.NONE },
             render: { antialias: true, powerPreference: 'high-performance' },
             fps: { smoothStep: false },
@@ -196,7 +190,7 @@ export default class SpikeDropGame {
         this.game.scene.stop('ResultScene');
         this.game.scene.start('GameScene', {
             ...this.run,
-            config: RARITIES[this.options.rarity],
+            config: { ...damageConfig.gameOver, ...RARITIES[this.options.rarity], ...damageConfig.rarity[this.options.rarity] },
             state: this.state,
             sound: this.sound,
             onReady: (scene) => {
@@ -227,7 +221,7 @@ export default class SpikeDropGame {
             card,
             rarity,
             config: RARITIES[rarity].reveal,
-            gameover: RARITIES[rarity].result === 'gameover',
+            gameover: damageConfig.rarity[rarity].gameOverEnabled,
             texture: this.texture,
             sound: this.sound,
             onDone: () => this.finish(),

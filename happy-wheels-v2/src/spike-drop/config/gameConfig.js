@@ -19,25 +19,28 @@ export const STAGE = {
     window: [480, 720], // キャラクターの上・下この範囲だけ、壁とトゲを実体化する
 };
 
-/** トゲの種類。base = 根元の幅、len = 長さ、weight = 出やすさ */
+/** 針状のトゲの種類。base = 根元の太さ、len = 長さ、weight = 出やすさ（0 は決まった場所だけで使う） */
 export const SPIKES = {
-    normal: { base: 42, len: 48, weight: 4 },
-    big: { base: 54, len: 60, weight: 2 },
-    small: { base: 28, len: 30, weight: 3 },
-    tall: { base: 30, len: 60, weight: 2 },
+    short: { base: 4, len: 40, weight: 2 },
+    mid: { base: 4.5, len: 52, weight: 4 },
+    long: { base: 5, len: 64, weight: 3 },
+    hook: { base: 8, len: 78, weight: 0 }, // 非 UR が引っかかるトゲ
 };
+
+/** トゲの当たり判定。細くてもすり抜けないよう、見た目の線より少しだけ太くする */
+export const SPIKE_HIT = { base: 2, tip: 2.2, reach: 0.97 }; // 根元の片側に足す幅 / 先端の片側の幅 / 長さの割合
 
 /**
  * 壁とトゲの配置パターン。どれを使うかは rarityConfig.js の stage。
  * wave: 次の曲がり角までの距離 / amp: 通り道が左右にずれる幅 / gap: 壁から壁までの最小の幅 / rough: 左右別々の凹凸 /
- * spacing: トゲの間隔（根元の幅に対する倍率） / tilt: 角度のばらつき(rad) / length: 長さのばらつき（±）
+ * cluster: 1 列に並ぶトゲの本数 / step: その中での間隔（一定） / space: 次の列までの隙間 / tilt: 列ごとの角度のばらつき(rad) / length: 列ごとの長さのばらつき（±）
  * amp が小さいと、まっすぐ落ちるキャラクターがトゲに当たらなくなる。
  * gap から左右のトゲの長さを引いた幅は、キャラクターが通れるだけ残すこと
  */
 export const STAGE_PATTERNS = {
-    gentle: { wave: [650, 1050], amp: 88, gap: 300, rough: 26, spacing: [0.95, 1.5], tilt: 0.2, length: 0.12 },
-    winding: { wave: [480, 860], amp: 92, gap: 298, rough: 24, spacing: [0.9, 1.45], tilt: 0.22, length: 0.12 },
-    wild: { wave: [400, 700], amp: 94, gap: 298, rough: 24, spacing: [0.85, 1.35], tilt: 0.28, length: 0.12 },
+    gentle: { wave: [650, 1050], amp: 94, gap: 286, rough: 26, cluster: [7, 14], step: 19, space: [45, 90], tilt: 0.16, length: 0.1 },
+    winding: { wave: [480, 860], amp: 97, gap: 284, rough: 24, cluster: [8, 16], step: 18, space: [40, 80], tilt: 0.18, length: 0.1 },
+    wild: { wave: [400, 700], amp: 98, gap: 284, rough: 24, cluster: [9, 18], step: 17, space: [36, 70], tilt: 0.2, length: 0.1 },
 };
 
 /** 非 UR が引っかかる場所 */
@@ -45,7 +48,6 @@ export const TRAP = {
     calm: 1650, // 手前のこの距離は壁を広く開け、まっすぐ落とす
     decideAt: 1200, // この距離まで来たら、落ちてくる位置に合わせて出っ張りを作る（rise + STAGE.window の下側 + 240 より大きくする）
     rise: 180, // 出っ張りの上側・下側の長さ
-    scale: 1.3, // 刺さるトゲの大きさ
     missed: 260, // 万一この距離を過ぎても触れなければ、いちばん近いトゲに引っかける
 };
 
@@ -59,7 +61,7 @@ export const PHYSICS = {
     maxSpin: 0.4,
     maxSideSpeed: 10,
     maxLimbSpeed: 9, // 体に対する手足の速度の上限（関節が外れて見えるのを防ぐ）
-    muscle: { tone: 0.02, limit: 0.16, damping: 0.05, limpRange: 0.7 }, // 姿勢を戻す力 / 可動域の硬さ / 減衰 / 脱力で広がる可動域
+    muscle: { tone: 0.02, limit: 0.16, damping: 0.05, limpRange: 1.1 }, // 姿勢を戻す力 / 可動域の硬さ / 減衰 / 脱力で広がる可動域
     limpTime: 900, // 被弾で脱力してから力が戻るまで(ms)
 };
 
@@ -85,22 +87,30 @@ export const STRUGGLE = {
     zoom: 1.2,
 };
 
+/** トゲとの接触の拾い方。壊れ方は damageConfig.js */
 export const DAMAGE = {
     cooldown: 380, // 同じパーツが次にダメージを受けるまで(ms)
     globalCooldown: 110, // 体全体で、次の衝突演出まで(ms)
     minSpeed: 1, // これより弱い接触は無視する
-    toughness: { vehicle: 1.6 }, // 壊れるまでのダメージ量（書いていないものは 1）
-    keepLimbs: 3, // 落下中は手足をこの数だけ残す（引っかかったあと、もがけるように）
-    headAfter: 4, // 他のパーツがこの数だけ外れてから、頭が外れるようになる
 };
 
 /** 分離したパーツ */
 export const LOOSE = {
-    speed: 7, // 飛び出す速さ（rarityConfig の burst を掛ける）
-    spin: 0.35,
+    speed: 8, // 飛び出す速さ（damageConfig の burst を掛ける）
+    spin: 0.5,
     speedCap: [0.8, 1.08], // 落下速度の上限（本体の落下速度に対する割合）。本体の近くを一緒に落ちて見える
     offscreenLife: 900, // 画面外に出てから消すまで(ms)
 };
+
+/** 見た目の動き。物理は滑らかなまま、絵だけコマ数を落として誇張する */
+export const MOTION = {
+    pose: 1000 / 14, // 体の形を更新する間隔(ms)。落下とカメラの動きは滑らかなまま
+    pop: 0.15, // 当たった・外れたパーツが膨らむ割合
+    popTime: 320, // 元の大きさに戻るまで(ms)
+};
+
+/** UR が当たったとき、一緒に折れるトゲの範囲 */
+export const BREAK_RADIUS = 44;
 
 export const CAMERA = {
     heroAt: 0.36, // キャラクターを画面の上からどの位置に置くか

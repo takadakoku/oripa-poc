@@ -27,7 +27,6 @@ const VOICES = {
     struggle: { len: 0.12, fn: (t) => square(sweep(t, 0.12, 240, 420)) * decay(t, 0.12) * 0.6 },
     gameover: melody([392, 370, 349, 330, 196], 0.2),
     graze: { len: 0.3, fn: (t) => (tri(sweep(t, 0.3, 700, 1700)) * 0.6 + noise() * 0.25) * Math.sin((t / 0.3) * Math.PI) },
-    revive: melody([392, 523, 659, 784, 1047, 1319], 0.08),
     land: { len: 0.45, fn: (t) => (tri(sweep(t, 0.45, 150, 35)) + noise() * 0.6 * decay(t, 0.12)) * decay(t, 0.45) },
     card: melody([523, 659, 784], 0.1),
     special: melody([523, 523, 523, 698, 880, 784, 880, 1047], 0.11),

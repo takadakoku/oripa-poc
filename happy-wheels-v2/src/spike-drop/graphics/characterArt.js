@@ -1,195 +1,294 @@
 import { makeTexture } from './Pen.js';
 
-const INK = '#1c1a18';
-const SKIN_HURT = '#d8453a';
-const STEEL = '#b9bfc2';
-const TIRE = '#2d2b2a';
+const RES = 4; // 顔が小さいので、ほかの絵より細かく描く
+const BLOOD = '#b3161b';
+const TIRE = '#26272a';
+const METAL = '#b9bfc6';
+const EDGE = 'rgba(0, 0, 0, .3)';
 
 /**
- * パーツごとの絵。原点は剛体の基準点で、キャラクターは右を向いている。
- * box: [幅, 高さ, 原点x, 原点y]。draw(pen, c, state) の state は次のとおり。
+ * パーツごとの絵。黒い輪郭線を使わず、色の面だけで人の形を描く。頭は小さく、顔は横顔。
+ * 原点は剛体の基準点で、キャラクターは右を向いている。関節の位置は characters/CharacterBase.js の寸法に合わせている。
+ * box: [幅, 高さ, 原点x, 原点y]。draw(pen, c, state, id) の state は次のとおり。
  *   頭: calm（待機） / scream（落下中） / dead（強い被弾）　それ以外: ok / hurt（破損）
  */
+
+// --- 描き方 ------------------------------------------------------------------
+
+/** 点をなめらかにつないだ閉じた輪郭 */
+function trace(ctx, pts) {
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ctx.beginPath();
+    ctx.moveTo(...mid(pts[pts.length - 1], pts[0]));
+    pts.forEach((pt, i) => ctx.quadraticCurveTo(...pt, ...mid(pt, pts[(i + 1) % pts.length])));
+    ctx.closePath();
+}
+
+/** 色の面。shade を渡すと、その x より左（背中側）を少しだけ暗くする */
+function shape({ ctx }, pts, fill, { shade = null, edge = true } = {}) {
+    ctx.save();
+    trace(ctx, pts);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (edge) {
+        ctx.strokeStyle = EDGE;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+    }
+    if (shade !== null) {
+        ctx.clip();
+        ctx.fillStyle = 'rgba(0, 0, 0, .12)';
+        ctx.fillRect(shade - 60, -60, 60, 120);
+    }
+    ctx.restore();
+}
+
+/** 角のある面 */
+function flat({ ctx }, pts, fill) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    pts.forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.fill();
+}
+
+function stroke({ ctx }, pts, color, width) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    pts.forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.stroke();
+}
+
+function disc({ ctx }, x, y, rx, ry, fill) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+/** 血の跡 */
+function blood(p, x, y, k = 1) {
+    shape(p, [[x - 3 * k, y - 1.6 * k], [x + k, y - 2.2 * k], [x + 3.2 * k, y - 0.4 * k], [x + 1.6 * k, y + 1.4 * k], [x + 0.8 * k, y + 4.4 * k], [x - 0.4 * k, y + 1.6 * k], [x - 2.6 * k, y + 1.4 * k]], BLOOD, { edge: false });
+}
+
+// --- 体 ---------------------------------------------------------------------
+
 const LIMBS = {
-    armUpper: { box: [18, 32, 9, 16], draw: (p, c, s) => { p.capsule(0, -8, 8, 9, { fill: c.sleeve }); if (s === 'hurt') scratch(p, 0, 1); } },
-    armLower: {
-        box: [22, 36, 11, 17],
+    armUpper: {
+        box: [18, 34, 9, 17],
         draw: (p, c, s) => {
-            p.capsule(0, -8, 7, 8, { fill: c.skin });
-            p.ellipse(0, 11, 5.4, 5, { fill: c.skin });
-            p.line([[-1.5, 13], [-1.5, 15.5]], { width: 1.3 }).line([[1.6, 13], [1.6, 15.5]], { width: 1.3 });
-            if (s === 'hurt') bandage(p, 0, -1, 5);
+            shape(p, [[-3.4, -11], [0, -13], [3.4, -11], [3.6, -3], [2.8, 8], [2, 11.5], [-2, 11.5], [-2.8, 8], [-3.4, -3]], c.skin, { shade: -0.8 });
+            shape(p, [[-4, -10], [-2, -13.6], [2, -13.6], [4.2, -10], [4.4, -2], [4.2, 1.6], [-4.2, 1.6], [-4.4, -2]], c.shirt, { shade: -1 });
+            if (s === 'hurt') blood(p, 0, 4, 0.9);
         },
     },
-    legUpper: { box: [22, 38, 11, 19], draw: (p, c, s) => { p.capsule(0, -10, 10, 11.5, { fill: c.pants }); if (s === 'hurt') rip(p, 0, 2, c.skin); } },
-    legLower: {
-        box: [34, 40, 12, 18],
+    armLower: {
+        box: [18, 38, 9, 16],
         draw: (p, c, s) => {
-            p.capsule(0, -10, 8, 10, { fill: c.pants });
-            p.poly([[-5.5, 9], [5, 9], [13, 13], [14, 17], [-6, 17]], { fill: c.shoes });
-            if (s === 'hurt') rip(p, 0, -2, c.skin);
+            shape(p, [[-2.4, -11], [2.4, -11], [3.2, -5], [2.4, 3], [1.9, 8], [-1.9, 8], [-2.2, 3], [-3, -5]], c.skin, { shade: -0.8 });
+            // 軽く握った手と親指
+            shape(p, [[-2, 6.4], [1.8, 6.4], [3.2, 9], [3, 12.6], [1, 14.4], [-2, 13.8], [-2.8, 10]], c.skin, { shade: -1 });
+            shape(p, [[1.6, 7.6], [4, 9], [4.4, 11.4], [3.2, 11.8], [2, 10]], c.skin);
+            if (s === 'hurt') blood(p, 0, -2, 0.8);
+        },
+    },
+    legUpper: {
+        box: [22, 42, 11, 21],
+        draw: (p, c, s) => {
+            shape(p, [[-5, -13], [0, -16], [5, -13], [5.6, -4], [4.6, 8], [3.6, 14.6], [-3, 14.6], [-4, 8], [-5.4, -4]], c.shorts ? c.skin : c.pants, { shade: -1.4 });
+            if (c.shorts) shape(p, [[-5.4, -13], [0, -16.6], [5.6, -13], [6.4, -4], [6.2, 5], [6, 7.4], [-5.4, 7.4], [-5.6, 5], [-6, -4]], c.pants, { shade: -1.6 });
+            if (s === 'hurt') blood(p, 0, c.shorts ? 9 : 0, 1);
+        },
+    },
+    legLower: {
+        box: [34, 44, 12, 18],
+        draw: (p, c, s) => {
+            const leg = [[-3, -14.4], [3, -14.4], [3.8, -9], [3, 0], [2.4, 8], [2.4, 13], [-2.4, 13], [-2.6, 8], [-4.6, -2], [-4.2, -9]];
+            shape(p, leg, c.shorts ? c.skin : c.pants, { shade: -1.2 });
+            if (c.shorts) shape(p, [[-2.8, 5.6], [2.7, 5.6], [2.7, 13], [-2.8, 13]], '#eeeeea', { edge: false }); // 靴下
+            else shape(p, [[-3.6, 6], [3.4, 6], [4, 12.6], [-3.6, 12.6]], c.pants, { shade: -1.2, edge: false }); // すそ
+            // スニーカー
+            shape(p, [[-4.2, 10.4], [-1, 11], [3, 10], [6, 13], [11, 14], [12.6, 17], [-4.4, 17.4], [-4.8, 13]], c.shoes);
+            flat(p, [[-4.4, 16.1], [12.2, 16.1], [12, 17.8], [-4.2, 17.8]], '#f3f3ef');
+            stroke(p, [[3.4, 12.4], [5, 11.4]], '#f3f3ef', 0.7);
+            stroke(p, [[5, 13.6], [6.6, 12.6]], '#f3f3ef', 0.7);
+            if (s === 'hurt') blood(p, 0, -5, 0.9);
         },
     },
 };
 
-const TORSO_BOX = [36, 50, 18, 25];
-const HEAD_BOX = [64, 64, 32, 38];
+const TORSO_BOX = [36, 52, 16, 26];
+const HEAD_BOX = [52, 48, 26, 26];
 const FRAME_BOX = [110, 100, 50, 76];
 
+/** 横から見た胴体。胸は前（右）、腰から下はズボン */
 function torso(p, c, s, id) {
-    p.poly([[-9, -17], [8, -17], [12, -8], [12, 14], [8, 19], [-9, 19], [-12, 12], [-11, -8]], { fill: c.shirt });
-    if (id === 'bicycle') {
-        // ランニングシャツと腹
-        p.poly([[-6, -18], [5, -18], [3, -10], [-4, -10]], { fill: c.skin, width: 1.8 });
-        p.arc(5, 8, 8, 7, -70, 80, { width: 1.6 });
-        p.poly([[-10, 14], [10, 14], [8, 19], [-9, 19]], { fill: c.pants, width: 1.8 });
-    } else if (id === 'wheelchair') {
-        // 雑なアロハ
-        for (const [x, y] of [[-5, -9], [4, -2], [-6, 5], [6, 10], [1, -13]]) {
-            p.ellipse(x, y, 2.6, 2.6, { fill: '#f7e7a0', stroke: null }).ellipse(x, y, 0.9, 0.9, { fill: '#e08a2c', stroke: null });
-        }
-        p.line([[2, -17], [3, 18]], { width: 1.3 });
+    const belly = c.belly ?? 0;
+    shape(p, [[-5.4, 6], [6 + belly, 6], [7, 12], [6, 19.4], [0, 21], [-6.6, 19], [-7.6, 12]], c.pants, { shade: -2 });
+    shape(p, [[-3.4, -20], [2.6, -20.4], [6, -16], [8.4, -9], [7.4 + belly * 0.7, 0], [7 + belly, 7], [6 + belly * 0.6, 11.4], [-6.4, 11.4], [-6, 4], [-7.4, -6], [-6.6, -15]], c.shirt, { shade: -2.4 });
+    if (id === 'wheelchair') {
+        stroke(p, [[4.6, -17], [6.8, -8], [6 + belly, 9]], 'rgba(0, 0, 0, .35)', 0.8); // 前合わせ
     } else if (id === 'segway') {
-        // ジャージ
-        p.line([[3, -17], [4, 18]], { width: 1.4 });
-        p.line([[-9, -12], [-9, 14]], { width: 2, stroke: '#f2efe4' });
+        stroke(p, [[-3.6, -17], [-4.4, -6], [-3.4, 9]], '#e8ecea', 1.4);
     } else {
-        // パーカーのポケットとひも
-        p.poly([[-3, 5], [8, 5], [10, 13], [-5, 13]], { fill: '#d97615', width: 1.6 });
-        p.line([[2, -15], [3, -7]], { width: 1.3 }).line([[6, -15], [6, -8]], { width: 1.3 });
+        flat(p, [[-6.2, 9.8], [6 + belly * 0.8, 9.8], [6 + belly * 0.7, 11.8], [-6.4, 11.8]], '#2b2624'); // ベルト
     }
     if (s === 'hurt') {
-        scratch(p, -2, -4);
-        bandage(p, 2, 6, 9);
+        blood(p, 2, -8, 1.4);
+        blood(p, -2, 3, 1);
     }
 }
 
+/** 横顔。首も頭の絵に含める（分離すると首ごと外れる） */
 function head(p, c, s, id) {
-    // 奥にある髪
-    if (id === 'segway') p.poly([[-10, -8], [-24, -12], [-29, 2], [-24, 14], [-20, 4], [-12, 4]], { fill: '#7a3b26' });
+    if (id === 'segway') shape(p, [[-7, -6], [-13, -8], [-18, -3], [-17, 5], [-19, 11], [-14, 7], [-13, 0], [-7, 0]], c.hair, { shade: -14 }); // 結んだ髪
+    shape(p, [[-5, 2], [3, 5], [3.4, 10], [4, 15.4], [-4, 15.6], [-4.6, 10]], c.skin, { shade: 0.4, edge: false });
 
-    p.poly([[-13, -12], [-4, -18], [8, -17], [15, -9], [16, 2], [13, 12], [4, 17], [-7, 15], [-14, 7], [-16, -3]], { fill: c.skin, step: 7 });
-    p.ellipse(-8, 1, 3.4, 4.4, { fill: c.skin, width: 1.8 }); // 耳
-    p.poly([[13, -4], [20, 1], [14, 4]], { fill: c.skin, width: 2 }); // 鼻
+    const open = s === 'scream';
+    const dead = s === 'dead';
+    const jaw = open ? 2.6 : dead ? 1 : 0; // 叫ぶとあごが下がる
+    // 額 → 鼻 → 口 → あご → えり足 → 後頭部
+    shape(p, [[1, -12.6], [6.6, -11], [8.4, -7], [8, -3.4], [9.4, -1], [11.8, 2], [9.6, 3.4], [9.2, 5], [9.6 - jaw * 0.3, 7 + jaw], [8, 10.6 + jaw], [3.4, 11 + jaw * 0.8], [-1.6, 7.6], [-6, 6.4], [-9, 1], [-9.4, -6], [-5.6, -11.6]], c.skin, { shade: -1.5 });
 
+    // 髪・帽子
     if (id === 'bicycle') {
-        // バーコード頭
-        p.poly([[-15, -8], [-16, 4], [-12, 6], [-11, -4], [-9, -8]], { fill: '#4b4540', width: 1.6 });
-        for (const o of [0, 3, 6]) p.arc(-1, -10 + o * 0.4, 12 - o * 0.6, 9 - o * 0.7, 190, 318, { width: 1.3 });
+        shape(p, [[-9.6, -7], [-6, -7.6], [-2.6, -5], [-1.6, -1], [-3.4, 1], [-4.6, 6], [-8, 5], [-10, 0]], c.hair); // 横と後ろだけ残った髪
+        stroke(p, [[-5, -11.6], [0, -13], [5, -11.8]], c.hair, 0.6);
     } else if (id === 'wheelchair') {
-        p.poly([[-14, 6], [-10, 5], [0, 8], [12, 5], [14, 12], [7, 23], [-4, 21], [-13, 13]], { fill: '#e6e2d8', width: 2 }); // ひげ
-        p.poly([[-17, -7], [-12, -20], [4, -23], [14, -17], [15, -9]], { fill: '#3f6b4a' }); // 帽子
-        p.poly([[8, -13], [26, -12], [25, -8], [8, -8]], { fill: '#335a3d', width: 2 });
+        shape(p, [[-9.6, -4], [-4, -4.6], [-2, 0], [-4.6, 5], [-8, 5]], c.hair);
+        shape(p, [[-10.4, -4.6], [-9.6, -11.6], [-2, -15.4], [6, -13.4], [9.2, -7.4], [8, -5.4]], c.hat, { shade: -2 });
+        shape(p, [[5, -8.4], [12, -7.6], [17, -5.6], [15.6, -4.4], [7, -5]], c.hat); // つば
+        shape(p, [[-2, 3], [2, 6], [8.6, 5.4], [10.6, 7 + jaw], [9, 13 + jaw], [3, 14 + jaw], [-2.4, 9]], c.hair); // ひげ
     } else if (id === 'segway') {
-        p.poly([[-16, -1], [-15, -14], [-3, -21], [10, -19], [16, -10], [2, -11], [-8, -6], [-11, 3]], { fill: '#7a3b26' });
-        p.poly([[2, -15], [27, -13], [26, -9], [1, -10]], { fill: '#f3a6b8', width: 2 }); // サンバイザー
+        shape(p, [[8.6, -7], [7, -12.6], [0, -15], [-7.6, -12.4], [-10.6, -5], [-9, 3], [-5, 4], [-3, -2], [2, -5], [6, -8]], c.hair, { shade: -3 });
+        shape(p, [[4, -9.6], [11, -9.4], [16, -7], [14.6, -5.8], [5, -7]], c.hat); // サンバイザー
+        stroke(p, [[5.6, -8.4], [-9.6, -6.4]], c.hat, 2);
     } else {
-        p.poly([[-17, -5], [-14, -18], [-2, -25], [11, -20], [16, -7]], { fill: '#3aa35a' }); // ニット帽
-        p.poly([[-18, -8], [16, -10], [17, -4], [-17, -2]], { fill: '#2d8247', width: 2 });
-        p.ellipse(-1, -25, 4, 4, { fill: '#f1e9cf', width: 1.8 });
+        shape(p, [[-9.4, -4], [-3, -4], [-3, 1], [-5, 5], [-8.6, 4]], c.hair);
+        shape(p, [[-10.4, -3.6], [-11, -10], [-6, -15.6], [2, -16.4], [8, -12], [9.4, -5.4], [2, -5.6]], c.hat, { shade: -2 });
+        stroke(p, [[-9.4, -5.4], [8.2, -6.8]], 'rgba(0, 0, 0, .25)', 2.4); // 折り返し
     }
+    // 耳
+    shape(p, [[-3.6, -2.4], [-1, -3], [0.2, -0.6], [-1, 3], [-3, 2.4]], c.skin);
+    stroke(p, [[-2.4, -1], [-1.2, 0.6]], EDGE, 0.6);
 
-    // 目と口
-    if (s === 'dead') {
-        for (const x of [2, 11]) {
-            p.line([[x - 2.6, -5.6], [x + 2.6, -0.4]], { width: 2.1, rough: 0.2 });
-            p.line([[x + 2.6, -5.6], [x - 2.6, -0.4]], { width: 2.1, rough: 0.2 });
-        }
-        p.arc(6, 11, 5, 3.4, 190, 350, { width: 2 });
-        p.poly([[7, 9], [11, 9], [10.5, 15], [7.5, 15]], { fill: '#ee7f8b', width: 1.4 }); // 舌
-        bandage(p, -5, -11, 6);
+    // 目とまゆ
+    if (dead) {
+        stroke(p, [[4.4, -1.6], [6, -0.8], [7.8, -1.6]], '#1f1a18', 0.9);
+        stroke(p, [[3.6, -4], [8, -3]], '#1f1a18', 0.9);
     } else {
-        const open = s === 'scream';
-        const r = open ? 4.6 : 3.6;
-        for (const x of [2, 11]) p.ellipse(x, -3, r, r + 0.6, { fill: '#fff', width: 1.7 });
-        for (const x of [2.8, 11.8]) p.ellipse(x, open ? -1.4 : -2.6, 1.3, 1.5, { fill: INK, stroke: null });
-        if (open) p.ellipse(7, 10, 4.6, 5.4, { fill: '#7b1f22', width: 2 });
-        else p.line([[1, 9], [4, 7.6], [7, 9.4], [10, 8], [12, 9]], { width: 1.9 });
+        const k = open ? 1.45 : 1;
+        disc(p, 6, -1.8, 1.9 * k, 1.35 * k, '#ffffff');
+        disc(p, open ? 6.8 : 7, -1.8, 0.85, 0.95, '#1f1a18');
+        stroke(p, open ? [[3.4, -5], [5.6, -6.2], [8, -5.4]] : [[3.6, -4], [8.2, -4]], c.brow ?? c.hair, 1);
     }
-    // 歯が抜けている
-    if (id === 'skateboard' && s === 'scream') p.poly([[5, 5.4], [8, 5.4], [8, 8], [5, 8]], { fill: '#fff', width: 1.1 });
-    if (id === 'bicycle') p.poly([[1, 4], [8, 2.6], [16, 5], [12, 7.4], [8, 6], [2, 7.6]], { fill: '#4b4540', width: 1.4 }); // 口ひげ
+    // 口
+    if (open) {
+        shape(p, [[4.2, 5.2], [9.4, 4.8], [9.4, 7], [8.4, 10.4], [5.4, 10.2]], '#561416');
+        flat(p, [[5.6, 5.4], [8.8, 5.1], [8.7, 6.2], [5.8, 6.5]], '#f5f2ea');
+    } else if (dead) {
+        shape(p, [[5.4, 6], [9.2, 5.6], [8.8, 8.2], [6, 8.2]], '#561416');
+    } else {
+        stroke(p, [[6, 6.4], [9, 6.2]], '#6b3530', 0.8);
+    }
+    if (id === 'bicycle') shape(p, [[5, 3.6], [9.4, 2.8], [11, 5], [8.4, 5.6], [5, 6]], c.hair); // 口ひげ
+    if (dead) {
+        blood(p, 3, -6, 1);
+        blood(p, 8.4, 4, 0.7);
+    }
 }
 
+// --- 乗り物 ------------------------------------------------------------------
+
+/** 金属の管。暗い縁の上に色を重ね、上側に細い光を入れる */
+function pipe(p, pts, color, w = 3) {
+    stroke(p, pts, 'rgba(0, 0, 0, .55)', w + 0.8);
+    stroke(p, pts, color, w);
+    stroke(p, pts.map(([x, y]) => [x - 0.4, y - 0.5]), 'rgba(255, 255, 255, .3)', w * 0.25);
+}
+
+/** 車体。原点は車輪の中心の高さ。腰・手・足の位置は config/characterConfig.js の vehicle と揃える */
 const FRAMES = {
     bicycle(p, c, s) {
-        const pipe = (pts) => p.line(pts, { width: 6.4 }).line(pts, { width: 3.2, stroke: '#3f8f6b' });
-        pipe([[-32, 0], [-4, -2], [18, -30], [-16, -24], [-32, 0]]);
-        pipe([[-16, -28], [-4, -2]]);
-        pipe([[32, 0], [18, -34]]);
-        p.line([[18, -32], [16, -44], [24, -45]], { width: 4 });
-        p.poly([[-25, -31], [-6, -33], [-8, -28], [-22, -27]], { fill: '#5a3a26' }); // サドル
-        p.poly([[24, -42], [46, -42], [42, -24], [27, -24]], { fill: '#c9b48a' }); // かご
-        p.line([[31, -42], [32, -24]], { width: 1.3 }).line([[38, -42], [37, -24]], { width: 1.3 }).line([[25, -33], [44, -33]], { width: 1.3 });
-        p.ellipse(-4, -2, 6, 6, { fill: STEEL, width: 2 });
-        if (s === 'hurt') dent(p, 6, -20);
+        pipe(p, [[-32, 0], [-4, 0], [-15, -25], [-32, 0]], c.vehicle, 2.2);
+        pipe(p, [[-4, 0], [19, -29], [-14, -24]], c.vehicle, 3);
+        pipe(p, [[32, 0], [27, -11], [17, -43]], c.vehicle, 2.6);
+        pipe(p, [[-15, -25], [-16.4, -29]], METAL, 2);
+        stroke(p, [[15, -44], [23, -44.6]], '#26272a', 3); // ハンドル
+        shape(p, [[-26, -32], [-18, -31.6], [-7, -30.4], [-7, -28.4], [-16, -27.6], [-25, -28]], '#33251f'); // サドル
+        disc(p, -4, 0, 5, 5, '#54585d');
+        disc(p, -4, 0, 2, 2, METAL);
+        stroke(p, [[-4, 0], [0, 7]], '#54585d', 1.8); // クランク
+        if (s === 'hurt') dent(p, 8, -16);
     },
     wheelchair(p, c, s) {
-        const pipe = (pts) => p.line(pts, { width: 5.6 }).line(pts, { width: 2.8, stroke: STEEL });
-        pipe([[-28, -48], [-19, -46], [-16, 4], [28, 4]]);
-        pipe([[30, 16], [28, -8], [-16, -8]]);
-        p.poly([[-20, -44], [-13, -44], [-11, -10], [-18, -10]], { fill: '#35506e' });
-        p.poly([[-18, -13], [24, -13], [24, -6], [-18, -6]], { fill: '#35506e' });
-        p.line([[-14, -26], [18, -26], [18, -12]], { width: 4.4 });
-        p.poly([[20, 16], [40, 17], [40, 21], [20, 20]], { fill: '#6b6f72', width: 2 }); // 足置き
-        if (s === 'hurt') dent(p, -14, -30);
+        pipe(p, [[-27, -46], [-19, -45], [-16, -8], [24, -8], [31, 15], [39, 17]], METAL, 2.6);
+        pipe(p, [[-16, -8], [0, 0], [30, 14]], METAL, 2.2);
+        pipe(p, [[-17, -24], [14, -24], [16, -8]], METAL, 2);
+        stroke(p, [[-28, -46], [-23, -45.6]], '#26272a', 3.6); // 押し手
+        flat(p, [[-20.4, -42], [-17, -42], [-14, -9], [-17.4, -9]], c.vehicle); // 背もたれ
+        flat(p, [[-16, -11], [23, -11], [23, -7], [-16, -7]], c.vehicle); // 座面
+        stroke(p, [[-6, -25], [13, -25]], '#26272a', 2.8); // ひじ掛け
+        if (s === 'hurt') dent(p, -4, -9);
     },
     segway(p, c, s) {
-        p.line([[14, -8], [22, -68]], { width: 7 }).line([[14, -8], [22, -68]], { width: 3.4, stroke: STEEL });
-        p.line([[15, -67], [28, -69]], { width: 5 });
-        p.poly([[17, -76], [27, -77], [27, -70], [18, -69]], { fill: '#9fd0df', width: 2 });
-        p.poly([[-22, -12], [22, -12], [20, -3], [-20, -3]], { fill: '#e7e2d4' });
-        p.poly([[-21, -14], [18, -14], [18, -11], [-21, -11]], { fill: '#4b4b4b', width: 1.6 });
-        if (s === 'hurt') dent(p, 18, -40);
+        disc(p, 7, -1, 15, 15, '#1b1c1e'); // 奥側の車輪。手前側は独立したパーツ
+        pipe(p, [[14, -10], [21, -67]], METAL, 3);
+        stroke(p, [[15, -69], [27, -69.6]], '#26272a', 3.2); // ハンドル
+        shape(p, [[18, -74], [26, -74], [26, -69], [19, -69]], '#3a3d42');
+        shape(p, [[-24, -14], [23, -14], [23, -8], [16, -5], [-17, -5], [-24, -8]], c.vehicle, { shade: -10 });
+        flat(p, [[-20, -14.4], [18, -14.4], [18, -12.4], [-20, -12.4]], '#26272a'); // 足を置くゴム
+        if (s === 'hurt') dent(p, 6, -9);
     },
     skateboard(p, c, s) {
-        p.poly([[-44, -11], [-36, -5], [36, -5], [44, -11], [46, -7], [37, 1], [-37, 1], [-46, -7]], { fill: '#d9b36a' });
-        p.line([[-36, -5], [36, -5]], { width: 3.2 });
-        p.poly([[-28, 1], [-18, 1], [-21, 8], [-25, 8]], { fill: STEEL, width: 1.6 });
-        p.poly([[18, 1], [28, 1], [25, 8], [21, 8]], { fill: STEEL, width: 1.6 });
-        if (s === 'hurt') dent(p, 4, -3);
+        for (const x of [-23, 23]) flat(p, [[x - 5, -3], [x + 5, -3], [x + 2, 6], [x - 2, 6]], METAL);
+        shape(p, [[-47, -11.6], [-44, -11.6], [-35, -6], [35, -6], [44, -11.6], [47, -11.6], [46, -8], [37, -2], [-37, -2], [-46, -8]], c.vehicle);
+        stroke(p, [[-44, -10.6], [-35, -5.6], [35, -5.6], [44, -10.6]], '#26272a', 1.6); // デッキテープ
+        if (s === 'hurt') dent(p, 4, -4);
     },
 };
 
 function wheel(p, r, s, id) {
     if (r < 12) {
-        p.ellipse(0, 0, r - 0.5, r - 0.5, { fill: id === 'skateboard' ? '#f1e9cf' : TIRE });
-        p.ellipse(0, 0, r * 0.35, r * 0.35, { fill: STEEL, width: 1.2 });
-        p.line([[0, 0], [r * 0.7, 0]], { width: 1.2 });
+        disc(p, 0, 0, r - 0.4, r - 0.4, id === 'skateboard' ? '#ece8dc' : TIRE);
+        disc(p, 0, 0, r * 0.45, r * 0.45, METAL);
+        disc(p, r * 0.24, 0, 1, 1, '#54585d');
         return;
     }
-    const solid = id === 'segway';
-    p.ellipse(0, 0, r - 2.5, r - 2.5, { fill: solid ? TIRE : null, width: 5 });
-    if (solid) p.ellipse(0, 0, r * 0.55, r * 0.55, { fill: STEEL, width: 2 });
-    const n = solid ? 3 : 5;
-    for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI;
-        const l = solid ? r * 0.5 : r - 5;
-        p.line([[-Math.cos(a) * l, -Math.sin(a) * l], [Math.cos(a) * l, Math.sin(a) * l]], { width: 1.3 });
+    if (id === 'segway') {
+        disc(p, 0, 0, r - 0.5, r - 0.5, TIRE);
+        disc(p, 0, 0, r * 0.62, r * 0.62, METAL);
+        for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2;
+            stroke(p, [[0, 0], [Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55]], '#70757b', 2);
+        }
+        disc(p, 0, 0, 2.6, 2.6, '#54585d');
+    } else {
+        for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI;
+            const [x, y] = [Math.cos(a) * (r - 3), Math.sin(a) * (r - 3)];
+            stroke(p, [[-x, -y], [x, y]], '#8d949b', 0.6);
+        }
+        ring(p, r - 1.6, TIRE, 2.8);
+        ring(p, r - 3.6, METAL, 1.2);
+        if (id === 'wheelchair') ring(p, r - 6.6, METAL, 1); // 手で回す輪
+        disc(p, 0, 0, 2.2, 2.2, '#54585d');
     }
-    if (id === 'wheelchair') p.ellipse(0, 0, r - 8, r - 8, { width: 1.6 });
-    p.ellipse(0, 0, 3, 3, { fill: STEEL, width: 1.4 });
-    if (s === 'hurt') p.poly([[r - 9, -5], [r + 1, -8], [r + 1, 5], [r - 7, 4]], { fill: '#6e6e6e', width: 1.6 });
+    if (s === 'hurt') dent(p, r * 0.55, 0);
 }
 
-// --- 破損の描き込み ----------------------------------------------------------
-
-function scratch(p, x, y) {
-    for (const o of [-3, 0, 3]) p.line([[x - 3 + o, y - 4], [x + o, y + 4]], { width: 1.5, stroke: SKIN_HURT });
+function ring({ ctx }, r, color, width) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
 }
 
-function bandage(p, x, y, w) {
-    p.poly([[x - w, y - 2.6], [x + w, y - 4], [x + w, y + 1.4], [x - w, y + 2.6]], { fill: '#fbf3dc', width: 1.5 });
-    p.ellipse(x, y - 0.6, 1.6, 1.4, { fill: SKIN_HURT, stroke: null });
-}
-
-function rip(p, x, y, skin) {
-    p.poly([[x - 4, y - 5], [x, y - 3], [x + 4, y - 6], [x + 4, y + 4], [x + 1, y + 2], [x - 4, y + 5]], { fill: skin, width: 1.5 });
-    p.line([[x - 2, y - 1], [x + 2, y + 1]], { width: 1.4, stroke: SKIN_HURT });
-}
-
+/** 乗り物のひび */
 function dent(p, x, y) {
-    p.line([[x - 6, y - 5], [x - 1, y], [x - 4, y + 3], [x + 4, y + 7]], { width: 2 });
+    stroke(p, [[x - 4, y - 4], [x - 0.6, y - 0.6], [x - 2.4, y + 1.6], [x + 3, y + 4.6]], '#1b1c1e', 1.2);
 }
 
 // --- 公開関数 ----------------------------------------------------------------
@@ -208,11 +307,11 @@ export const charKey = (id, part, state) => `characters/${id}/${part}_${state}`;
 /** 差し替え用の画像名の一覧にもなる: assets/characters/<id>/<part>_<state>.png */
 export function createCharacterTextures(scene, id, config) {
     const c = config.colors;
-    const add = (part, state, box, draw) => makeTexture(scene, charKey(id, part, state), ...box, draw);
+    const add = (part, state, box, draw) => makeTexture(scene, charKey(id, part, state), ...box, draw, RES);
     for (const s of ['calm', 'scream', 'dead']) add('head', s, HEAD_BOX, (p) => head(p, c, s, id));
     for (const s of ['ok', 'hurt']) {
         add('torso', s, TORSO_BOX, (p) => torso(p, c, s, id));
-        for (const [part, { box, draw }] of Object.entries(LIMBS)) add(part, s, box, (p) => draw(p, c, s));
+        for (const [part, { box, draw }] of Object.entries(LIMBS)) add(part, s, box, (p) => draw(p, c, s, id));
         add('frame', s, FRAME_BOX, (p) => FRAMES[id](p, c, s));
         for (const [part, w] of Object.entries(config.vehicle.wheels)) add(part, s, artBox(part, w.r), (p) => wheel(p, w.r, s, id));
     }

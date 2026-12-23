@@ -1,7 +1,7 @@
-const FONT = '"Luckiest Guy", "Hiragino Kaku Gothic StdN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif';
+const FONT = '"Arial Black", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif';
 
-/** 演出で使う文字のスタイル。太い黒縁で、昔の Flash ゲーム風にする */
-export function textStyle(size, color = '#ffffff', stroke = 0.24) {
+/** 演出で使う文字のスタイル。端末にある太いゴシック体と黒縁 */
+export function textStyle(size, color = '#ffffff', stroke = 0.14) {
     return {
         fontFamily: FONT,
         fontStyle: '900',
@@ -29,7 +29,7 @@ export function popText(scene, x, y, text, { size = 34, color = '#fff04a', hold 
 
 /** GAME OVER。上から落ちてきて、少し揺れて止まる */
 export function slamText(scene, x, y, text) {
-    const t = scene.add.text(x, y, text, textStyle(66, '#e5392f')).setOrigin(0.5).setDepth(70).setAngle(-4);
+    const t = scene.add.text(x, y, text, textStyle(56, '#e5392f')).setOrigin(0.5).setDepth(70).setAngle(-4);
     const s = t.scale;
     t.setScale(s * 3);
     scene.tweens.chain({

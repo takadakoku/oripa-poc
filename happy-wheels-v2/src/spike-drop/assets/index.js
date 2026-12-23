@@ -1,6 +1,6 @@
 /**
  * assets/ に置いた素材を集める。ファイルを置くだけで、コードで描いた仮素材・仮の効果音と差し替わる。
- * キーは拡張子を除いたパス（例: characters/bicycle/head_calm、spikes/normal_0、sounds/hit）。
+ * キーは拡張子を除いたパス（例: characters/bicycle/head_calm、spikes/mid、sounds/hit）。
  */
 const collect = (files) => Object.fromEntries(
     Object.entries(files).map(([path, url]) => [path.replace(/^\.\//, '').replace(/\.\w+$/, ''), url]),

@@ -3,6 +3,7 @@ import { DAMAGE, FALL, PHYSICS, STAGE, STRUGGLE, TIMING, TRAP } from '../config/
 import { CHARACTER_CLASSES } from '../characters/index.js';
 import Stage from '../objects/Stage.js';
 import PhysicsSystem from '../systems/PhysicsSystem.js';
+import DamageSystem from '../systems/DamageSystem.js';
 import CollisionSystem from '../systems/CollisionSystem.js';
 import CameraSystem from '../systems/CameraSystem.js';
 import FallDirector from '../systems/FallDirector.js';
@@ -23,7 +24,7 @@ export default class GameScene extends Phaser.Scene {
 
     /**
      * @param {object} data
-     * @param {object} data.config rarityConfig の 1 件 / data.character キャラクター ID / data.seed 乱数の種
+     * @param {object} data.config rarityConfig と damageConfig.rarity の 1 件ずつを合わせたもの / data.character キャラクター ID / data.seed 乱数の種
      * @param {GameState} data.state / data.sound SoundSystem / data.onReady 準備完了 / data.onReveal カード公開へ
      */
     create(data) {
@@ -37,16 +38,14 @@ export default class GameScene extends Phaser.Scene {
         this.grazeWait = 0; // 次に「ギリギリ」を出せるまで(ms)
         this.bigHitWait = 0; // UR: 次に強い衝突の演出を出せるまで(ms)
         this.damagingTime = 0;
-        this.invincible = false;
         this.landed = false; // 最下部の構図でカードを公開する（UR）
-        this.revived = false;
 
         const { config } = this;
-        const gameover = config.result === 'gameover';
-        this.stage = new Stage(this, { ...config.stage, trapDepth: gameover ? config.targetDepth : null, rng: this.rng, breakable: config.breakSpikes });
+        this.stage = new Stage(this, { ...config.stage, trapDepth: config.gameOverEnabled ? config.targetDepth : null, rng: this.rng, breakable: config.breakSpikes });
         this.clock = new PhysicsSystem(this, config.fall.gravity);
         this.characterClass = CHARACTER_CLASSES[data.character];
         this.hero = new this.characterClass(this, { x: STAGE.width / 2, footY: STAGE.startY, rng: this.rng });
+        this.damage = new DamageSystem(this.hero, config);
         this.director = new FallDirector(config, this.stage);
         this.collisions = new CollisionSystem(this, {
             onHit: (hit) => this.onHit(hit),
@@ -137,18 +136,13 @@ export default class GameScene extends Phaser.Scene {
         this.bigHitWait -= PHYSICS.step;
         if (this.state.is('DAMAGING') && (this.damagingTime -= PHYSICS.step) <= 0) this.state.to('FALLING');
         if (config.graze) this.checkGraze();
-        const { revive } = config;
-        if (revive && !this.revived && this.stage.progress(hero.y) >= revive.at) {
-            this.revive(revive);
-            return;
-        }
         // 出っ張りに触れずに通り過ぎても、必ずトゲに引っかける
         if (this.stage.trap && hero.y > this.stage.trapY + TRAP.missed) {
             this.hook(this.stage.nearestSpike(hero.x, hero.y));
             return;
         }
         const late = clock.elapsed / config.targetDuration;
-        if (late > FALL.hurryAfter && config.result === 'clear') hero.ghost();
+        if (late > FALL.hurryAfter && !config.gameOverEnabled) hero.ghost();
         // 座標が壊れたときなどの最終手段
         if (late > TIMING.overtime) this.reveal(true);
     }
@@ -159,6 +153,8 @@ export default class GameScene extends Phaser.Scene {
         if (!this.falling) return;
         const { hero, config, cameraSystem } = this;
         if (this.inTrap) {
+            // 目標の深さ。致命的パーツが残っていても、ここで必ず引っかかる
+            this.applyDamage(part, x, y, nx);
             this.hook(spike);
             return;
         }
@@ -172,7 +168,7 @@ export default class GameScene extends Phaser.Scene {
         const bounced = this.director.bounce(hero, nx, 0.85 + this.rng() * 0.3);
         if (breakSpikes && !bounced) return; // 弾かれている途中は、触れたトゲを壊すだけ
 
-        const broke = !this.invincible && this.applyDamage(part, x, y, nx);
+        const broke = this.applyDamage(part, x, y, nx);
         hero.shake(part, nx, power);
         // 当たった高さに応じた向きに回す
         const arm = Phaser.Math.Clamp((hero.y - y) / 60, -1, 1) || 0.3;
@@ -184,13 +180,12 @@ export default class GameScene extends Phaser.Scene {
 
         if (breakSpikes) this.bigHit(x, y);
         else spike.stain();
-        if (this.invincible) {
-            this.rarityFx.spark(x, y);
-            this.damageFx.flash(x, y, 0.8);
-            return;
-        }
         if (!breakSpikes) this.damageFx.hit(x, y, power, { text: !broke });
         hero.setFace('dead');
+        if (config.gameOverEnabled && this.damage.lostCritical) {
+            this.hook(spike);
+            return;
+        }
         if (this.state.is('FALLING')) this.state.to('DAMAGING');
         this.damagingTime = 360;
         this.after(700, () => this.falling && this.hero.setFace('scream'));
@@ -199,7 +194,7 @@ export default class GameScene extends Phaser.Scene {
     /** UR: トゲを突き破った衝撃。続けて当たるときは間を空ける */
     bigHit(x, y) {
         this.rarityFx.spark(x, y);
-        this.damageFx.flash(x, y, 1.1);
+        this.damageFx.flash(x, y, 1.1, 0xffc845);
         if (this.bigHitWait > 0) return;
         this.bigHitWait = 1500;
         const { slow, slowTime } = this.config.camera;
@@ -214,32 +209,21 @@ export default class GameScene extends Phaser.Scene {
         if (this.falling) this.director.bounce(this.hero, -side, 0.8);
     }
 
-    /** ダメージを溜めて、限界を超えたら分離する。分離したら true */
+    /** 当たったパーツを傷つけ、限界を超えていれば外す。外れたら true */
     applyDamage(part, x, y, nx) {
-        const { hero, config: { damage } } = this;
-        if (this.stage.progress(hero.y) < damage.from) return false;
-        // 頭は最後のほうまで残す。胴体や頭に当たったときは、近くの部位が代わりに傷む
-        // 手足も、あとでもがけるように何本かは残す
-        const allowed = (unit) => {
-            if (unit === 'head') return hero.detached >= DAMAGE.headAfter;
-            return !/^(arm|leg)/.test(unit) || hero.limbCount > DAMAGE.keepLimbs;
-        };
-        const unit = part.unit !== 'torso' && allowed(part.unit) ? part.unit : hero.nearestUnit(x, y, allowed);
-        if (!unit) return false;
-
-        const limit = DAMAGE.toughness[unit] ?? 1;
-        hero.damage[unit] = (hero.damage[unit] ?? 0) + damage.perHit;
-        hero.markHurt(unit);
-        if (hero.damage[unit] < limit) return false;
-        if (hero.detached >= damage.maxDetach || this.rng() >= damage.detachChance) return false;
-
-        this.detach(unit, nx, damage.burst);
+        const lost = this.damage.hit(part, x, y, this.stage.progress(this.hero.y));
+        if (!lost) {
+            this.breakFx.scrap(x, y);
+            return false;
+        }
+        this.detach(lost.id, lost.unit, nx, this.config.burst);
         return true;
     }
 
-    detach(unit, nx, burst) {
+    detach(id, unit, nx, burst) {
         const at = this.hero.detach(unit, nx, burst);
         if (!at) return;
+        this.damage.sync(id);
         this.hero.markHurt('torso');
         this.breakFx.detach(at.x, at.y);
         this.sfx.play('pop', { rate: 0.8 + Math.random() * 0.5 });
@@ -264,7 +248,7 @@ export default class GameScene extends Phaser.Scene {
 
     // --- 引っかかりとゲームオーバー（非 UR） ---------------------------------------
 
-    /** 触れたトゲに体が刺さり、ぶら下がってもがき始める */
+    /** 致命的な破損か、目標の深さへの到達で確定する。触れたトゲに体が刺さり、ぶら下がってもがき始める */
     hook(contact) {
         if (!this.state.to('STRUGGLING')) return;
         const { hero, stage, config } = this;
@@ -282,14 +266,14 @@ export default class GameScene extends Phaser.Scene {
         hero.setFace('dead');
         this.after(650, () => this.state.is('STRUGGLING') && hero.setFace('scream'));
 
-        this.struggle = new StruggleSystem(hero, spike, config.struggle, this.rng, {
+        this.struggle = new StruggleSystem(hero, spike, config, this.rng, {
             onKick: () => this.sfx.play('struggle', { rate: 0.8 + Math.random() * 0.5 }),
             onDamage: (unit) => {
                 if (unit) hero.markHurt(unit);
                 this.damageFx.small(x, y + 10);
             },
             onDetach: (unit) => {
-                this.detach(unit, Math.sign(STAGE.width / 2 - x) || 1, 0.55);
+                this.detach(this.damage.idOf(unit), unit, Math.sign(STAGE.width / 2 - x) || 1, 0.55);
                 this.cameraSystem.shake(150, 0.007);
             },
             onEnd: () => {
@@ -304,41 +288,8 @@ export default class GameScene extends Phaser.Scene {
         this.sfx.play('gameover');
         this.cameraSystem.shake(200, 0.008);
         const { y, view } = this.cameraSystem;
-        slamText(this, STAGE.width / 2, y + view.height * 0.13, 'GAME OVER');
+        if (this.config.showGameOverText) slamText(this, STAGE.width / 2, y + view.height * 0.13, 'GAME OVER');
         this.after(TIMING.gameOver, () => this.reveal(false));
-    }
-
-    // --- 復活 -----------------------------------------------------------------
-
-    /** 物理を止めて全身を作り直し、散らばったパーツが集まってくるように見せる */
-    revive({ aura, trail, guard }) {
-        this.revived = true;
-        this.invincible = true;
-        this.clock.frozen = true;
-        this.sfx.play('revive');
-        if (this.state.is('DAMAGING')) this.state.to('FALLING');
-
-        const from = Object.fromEntries(this.hero.all().map(({ name, view }) => [name, { x: view.x, y: view.y, rotation: view.rotation }]));
-        const footY = this.hero.y + 60;
-        this.hero.destroy();
-        this.hero = new this.characterClass(this, { x: this.stage.centerAt(this.hero.y), footY, rng: this.rng });
-        this.hero.setFace('calm');
-        this.rarityFx.revive(this.hero, from, aura, 620);
-
-        this.after(720, () => {
-            if (!this.falling) return;
-            this.rarityFx.setLook({ aura, trail });
-            this.rarityFx.reviveDone(this.hero.x, this.hero.y, aura);
-            this.hero.startFall();
-            this.clock.frozen = false;
-            this.clock.slow(this.config.camera.slow, this.config.camera.slowTime);
-            this.hero.setFace('scream');
-        });
-        // 無敵が切れたら、また傷つくようになる
-        this.after(720 + guard, () => {
-            this.invincible = false;
-            if (this.falling) this.rarityFx.setLook(this.config.effects);
-        });
     }
 
     // --- 着地とカード公開 --------------------------------------------------------
@@ -368,7 +319,7 @@ export default class GameScene extends Phaser.Scene {
             this.tweens.killTweensOf(t);
             t.destroy();
         }
-        if (this.config.result === 'clear') {
+        if (!this.config.gameOverEnabled) {
             this.landed = true;
             this.cameraSystem.snapToFloor();
         }

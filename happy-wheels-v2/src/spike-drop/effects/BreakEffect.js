@@ -29,6 +29,11 @@ export default class BreakEffect {
         popText(this.scene, x, y, 'ポンッ！', { size: 30, color: '#ffffff', hold: 300 });
     }
 
+    /** パーツは外れなかったときの、細かい破片 */
+    scrap(x, y) {
+        this.shards.explode(5, x, y);
+    }
+
     smash(x, y) {
         this.shards.explode(7, x, y);
         this.smoke.explode(2, x, y);

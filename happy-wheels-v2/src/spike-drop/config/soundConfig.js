@@ -13,7 +13,6 @@ export const SOUNDS = {
     struggle: { volume: 0.25, gap: 250 }, // もがく
     gameover: { volume: 0.5, gap: 0 }, // GAME OVER
     graze: { volume: 0.4, gap: 200 }, // ギリギリ回避
-    revive: { volume: 0.55, gap: 0 }, // 復活
     land: { volume: 0.7, gap: 0 }, // 最下部到達
     card: { volume: 0.5, gap: 0 }, // カード出現
     special: { volume: 0.5, gap: 0 }, // SSR 以上のカード出現

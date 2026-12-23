@@ -1,82 +1,78 @@
 import { makeTexture } from './Pen.js';
 import { SPIKES } from '../config/gameConfig.js';
 
-const INK = '#1c1a18';
+export const WALL_COLOR = '#26262a';
+export const spikeKey = (type, bloody = false) => `spikes/${type}${bloody ? '_blood' : ''}`;
+export const SPIKE_PAD = 4; // 絵のまわりの余白
 
-export const SPIKE_VARIANTS = 2;
-export const spikeKey = (type, variant) => `spikes/${type}_${variant}`;
-export const SPIKE_PAD = 4; // 輪郭線がはみ出すぶんの余白
-
-/** ステージ・エフェクト用の絵。assets の同名ファイルで差し替えられる（例: assets/spikes/normal_0.png） */
+/**
+ * ステージ・エフェクト用の絵。輪郭線は使わず、平らな色だけで描く。
+ * assets の同名ファイルで差し替えられる（例: assets/spikes/mid.png）
+ */
 export function createStageTextures(scene) {
-    // トゲは右向き。原点は根元の中央
+    const plain = { stroke: null, rough: 0, step: 99 };
+
+    // 細い金属の針。右向きで、原点は根元の中央。上半分が青、下半分が光の当たった水色で、先は斜めに尖る
     for (const [type, { base, len }] of Object.entries(SPIKES)) {
-        for (let v = 0; v < SPIKE_VARIANTS; v++) {
-            const bend = v ? 3 : -2;
-            const box = [len + SPIKE_PAD * 2, base + SPIKE_PAD * 2, SPIKE_PAD, base / 2 + SPIKE_PAD];
-            makeTexture(scene, spikeKey(type, v), ...box, (p) => {
-                p.poly([[0, -base / 2], [len, bend], [0, base / 2]], { fill: '#cfd4d3', width: 3, rough: 0.8 });
-                p.poly([[1, base * 0.12], [len - 8, bend + 1], [1, base / 2 - 2]], { fill: '#8f9896', stroke: null, rough: 0.4 });
-                p.poly([[0, -base / 2], [len, bend], [0, base / 2]], { width: 3, rough: 0.5 });
-                p.line([[5, -base * 0.22], [len * 0.45, -base * 0.06]], { stroke: '#ffffff', width: 2.2 });
-            });
-        }
+        const box = [len + SPIKE_PAD * 2, base + SPIKE_PAD * 2, SPIKE_PAD, base / 2 + SPIKE_PAD];
+        const h = base / 2;
+        const needle = (p) => {
+            p.poly([[0, -h], [len, -h], [len - base * 1.6, h], [0, h]], { ...plain, fill: '#b4cfea' });
+            p.poly([[0, -h], [len, -h], [len - base * 0.8, 0.2], [0, 0.2]], { ...plain, fill: '#2c5c9c' });
+        };
+        makeTexture(scene, spikeKey(type), ...box, needle, 3);
+        makeTexture(scene, spikeKey(type, true), ...box, (p) => {
+            needle(p);
+            const from = len * 0.35;
+            p.poly([[from, -h * 0.4], [from + 8, -h], [len, -h], [len - base * 1.6, h], [from + 14, h], [from + 10, h * 0.3]], { ...plain, fill: '#a3151b' });
+        }, 3);
     }
 
-    // 壁（繰り返し）。土と石
-    makeTexture(scene, 'backgrounds/wall', 256, 256, 0, 0, (p) => {
-        p.ctx.fillStyle = '#8c5f3a';
-        p.ctx.fillRect(0, 0, 256, 256);
-        for (const [x, y, r] of [[40, 40, 17], [150, 70, 24], [90, 140, 20], [205, 170, 19], [50, 210, 23], [150, 218, 14]]) {
-            p.ellipse(x, y, r * 1.25, r, { fill: '#a87a4e', width: 2.4 });
-            p.arc(x, y, r * 0.8, r * 0.6, 20, 100, { width: 2, stroke: '#7b522f' });
-        }
-        for (const [x, y] of [[100, 30], [220, 100], [20, 120], [130, 175], [225, 230], [95, 245], [215, 30]]) {
-            p.line([[x, y], [x + 9, y + 3]], { width: 2.4, stroke: '#6d4729' });
-        }
-    }, 1);
+    // 壁と縦穴の奥（どちらも繰り返し）。完全なベタ塗り。奥の色は Stage.js の BANDS で付ける
+    for (const [name, color] of [['wall', WALL_COLOR], ['shaft', '#ffffff']]) {
+        makeTexture(scene, `backgrounds/${name}`, 64, 64, 0, 0, (p) => {
+            p.ctx.fillStyle = color;
+            p.ctx.fillRect(0, 0, 64, 64);
+        }, 1);
+    }
 
-    // 出っ張った壁に散らす石
-    makeTexture(scene, 'backgrounds/stone', 60, 48, 30, 24, (p) => {
-        p.ellipse(0, 0, 24, 18, { fill: '#a87a4e', width: 2.4 });
-        p.arc(0, 0, 16, 11, 20, 100, { width: 2, stroke: '#7b522f' });
+    makeTexture(scene, 'backgrounds/cloud', 130, 60, 65, 34, ({ ctx }) => {
+        ctx.fillStyle = '#ffffff';
+        for (const [x, y, rx, ry] of [[-30, 2, 26, 16], [4, -8, 28, 20], [34, 4, 24, 14], [0, 10, 54, 10]]) {
+            ctx.beginPath();
+            ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
     });
 
-    // 縦穴の奥（繰り返し）。落書きのようなレンガ
-    makeTexture(scene, 'backgrounds/shaft', 256, 256, 0, 0, (p) => {
-        p.ctx.fillStyle = '#ffffff';
-        p.ctx.fillRect(0, 0, 256, 256);
-        const o = { width: 2.6, stroke: '#dedede' };
-        for (const [x, y] of [[24, 30], [150, 62], [66, 130], [184, 176], [30, 214]]) {
-            p.line([[x, y], [x + 48, y + 1], [x + 47, y + 22], [x + 1, y + 21], [x, y]], o);
-            p.line([[x + 49, y + 1], [x + 70, y + 2]], o);
-        }
-    }, 1);
-
-    makeTexture(scene, 'backgrounds/cloud', 130, 60, 65, 34, (p) => {
-        p.poly([[-58, 16], [-60, 4], [-44, -4], [-34, -20], [-12, -20], [0, -28], [22, -22], [30, -8], [50, -6], [58, 6], [52, 17]], { fill: '#ffffff', step: 14, rough: 1.4 });
-    });
-
-    // 開始時の足場（左半分）。原点は壁側のちょうつがい
+    // 開始時の足場（左半分）。茶色い板。原点は壁側のちょうつがい
     makeTexture(scene, 'backgrounds/plank', 232, 22, 3, 11, (p) => {
-        p.poly([[0, -7], [226, -7], [226, 7], [0, 7]], { fill: '#e8b93c', width: 3 });
-        for (let x = 16; x < 215; x += 26) p.poly([[x - 7, 6], [x + 3, -6], [x + 11, -6], [x + 1, 6]], { fill: INK, stroke: null });
+        p.poly([[0, -7], [226, -7], [226, 7], [0, 7]], { ...plain, fill: '#8a4b14' });
+        p.poly([[0, -7], [226, -7], [226, -4], [0, -4]], { ...plain, fill: '#a9622a' });
+        for (const x of [75, 150, 225]) p.line([[x, -7], [x, 7]], { ...plain, stroke: '#5f320c', width: 1.4 });
     });
 
     // --- エフェクト ---
-    makeTexture(scene, 'effects/drop', 14, 14, 7, 7, (p) => p.ellipse(0, 0, 4, 4, { fill: '#e23b32', width: 1.8 }));
-    makeTexture(scene, 'effects/smoke', 44, 44, 22, 22, (p) => p.ellipse(0, 0, 17, 16, { fill: '#f4f1e8', width: 2.4, rough: 1.4 }));
-    makeTexture(scene, 'effects/shard', 26, 22, 13, 11, (p) => p.poly([[-9, 6], [8, -7], [6, 7]], { fill: '#cfd4d3' }));
-    makeTexture(scene, 'effects/star', 34, 34, 17, 17, (p) => p.poly(star(5, 14, 6), { fill: '#ffffff', step: 99, rough: 0.6 }));
-    makeTexture(scene, 'effects/flash', 120, 120, 60, 60, (p) => p.poly(star(9, 54, 26), { fill: '#ffffff', step: 99, rough: 3, width: 4 }));
-    makeTexture(scene, 'effects/flame', 30, 38, 15, 21, (p) => p.poly([[0, -18], [9, -3], [8, 9], [0, 14], [-9, 8], [-8, -4], [-3, -5]], { fill: '#ffffff', rough: 0.8 }));
-    makeTexture(scene, 'effects/confetti', 14, 10, 7, 5, (p) => p.poly([[-5, -3], [5, -3], [5, 3], [-5, 3]], { fill: '#ffffff', width: 1.6 }));
-    // 復活・無双中の後光。平らな 2 色で塗る
+    makeTexture(scene, 'effects/drop', 14, 14, 7, 7, (p) => {
+        p.poly([[-4, -3], [3, -4], [4, 2], [1, 4], [-4, 3]], { ...plain, fill: '#b3161b' });
+        p.poly([[-3, -2.4], [2.4, -3], [2.6, -1], [-3, -0.4]], { ...plain, fill: '#e2474a' });
+    });
+    makeTexture(scene, 'effects/smoke', 44, 44, 22, 22, (p) => p.ellipse(0, 0, 17, 17, { ...plain, fill: 'rgba(255, 255, 255, .7)' }));
+    makeTexture(scene, 'effects/shard', 26, 22, 13, 11, (p) => {
+        p.poly([[-10, 3], [10, -5], [8, 1], [-8, 7]], { ...plain, fill: '#b4cfea' });
+        p.poly([[-10, 3], [10, -5], [9, -2], [-9, 5]], { ...plain, fill: '#2c5c9c' });
+    });
+    makeTexture(scene, 'effects/star', 34, 34, 17, 17, (p) => p.poly(star(5, 14, 6), { ...plain, fill: '#ffffff' }));
+    makeTexture(scene, 'effects/flash', 120, 120, 60, 60, (p) => p.poly(star(11, 54, 24), { ...plain, fill: '#ffffff', rough: 7 }));
+    makeTexture(scene, 'effects/flame', 30, 38, 15, 21, (p) => p.poly([[0, -18], [7, -5], [9, 4], [6, 12], [0, 15], [-6, 12], [-9, 4], [-6, -4]], { ...plain, fill: '#ffffff' }));
+    makeTexture(scene, 'effects/confetti', 14, 10, 7, 5, (p) => p.poly([[-5, -3], [5, -3], [5, 3], [-5, 3]], { ...plain, fill: '#ffffff' }));
+    // UR の勢いを示す放射線。体を隠さないよう中央は空ける
     makeTexture(scene, 'effects/aura', 240, 240, 120, 120, (p) => {
-        p.poly(star(12, 112, 78), { fill: '#ffffff', step: 99, rough: 3, stroke: null });
-        p.ctx.globalCompositeOperation = 'destination-out';
-        p.poly(star(12, 74, 56), { fill: 'rgba(0,0,0,.45)', step: 99, rough: 2, stroke: null });
-        p.ctx.globalCompositeOperation = 'source-over';
+        for (let i = 0; i < 18; i++) {
+            const a = (i / 18) * Math.PI * 2;
+            const at = (r, d) => [Math.cos(a + d) * r, Math.sin(a + d) * r];
+            p.poly([at(80, 0), at(110 + (i % 3) * 4, 0.035), at(110 + (i % 3) * 4, -0.035)], { ...plain, fill: '#ffffff' });
+        }
     }, 1.5);
 }
 

@@ -1,15 +1,19 @@
 import { CHARACTERS } from '../config/characterConfig.js';
-import { LOOSE, PHYSICS, TIMING } from '../config/gameConfig.js';
+import { LOOSE, MOTION, PHYSICS, TIMING } from '../config/gameConfig.js';
 import { artBox } from '../graphics/characterArt.js';
 import BodyPart from '../objects/BodyPart.js';
 
-const FAR = 0xc2bcc4; // 奥側の手足を暗くする色
-const ARM = { upper: 16, lower: 17, w: 8 };
-const LEG = { upper: 21, lower: 21, w: 10 };
+const FAR = 0xb4b0b8; // 奥側の手足を暗くする色
+const ARM = { upper: 18, lower: 18, w: 8 };
+const LEG = { upper: 25, lower: 24, w: 10 };
+const HEAD = { r: 12, weight: (16 / 12) ** 2 };
+const TORSO = { w: 14, weight: 22 / 14 };
 const HIP = [0, 15];
 const SHOULDER = [0, -12];
 const NECK = [0, -17];
-const HEAD_NECK = [0, 14];
+const HEAD_NECK = [0, 13];
+
+const LOWER_BODY = ['vehicle', 'legL', 'legR'];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -42,8 +46,7 @@ export default class CharacterBase {
         this.limp = 0;
         this.ghostTime = 0;
         this.time = 0;
-        this.damage = {}; // 分離の単位ごとに溜まったダメージ
-        this.detached = 0;
+        this.detached = 0; // 体から外れた回数
         this.loose = []; // 分離したパーツのまとまり
 
         const pose = this.solvePose();
@@ -111,8 +114,9 @@ export default class CharacterBase {
         const part = (name, art, unit, z, shape, extra) => ({ name, art, unit, z, density, box: artBox(art), ...shape, ...extra });
         const limb = (len, w) => ({ size: [w, len + w * 0.7] });
         const list = [
-            part('torso', 'torso', 'torso', 4, { size: [22, 38] }),
-            part('head', 'head', 'head', 6, { r: 16 }),
+            // 絵に合わせて細くし、重さは変えない
+            part('torso', 'torso', 'torso', 4, { size: [TORSO.w, 38] }, { density: density * TORSO.weight }),
+            part('head', 'head', 'head', 6, { r: HEAD.r }, { density: density * HEAD.weight }),
         ];
         for (const [side, arm, leg, shade] of [['L', 1, 2, FAR], ['R', 7, 5, null]]) {
             list.push(
@@ -247,6 +251,7 @@ export default class CharacterBase {
         for (const p of this.all()) {
             p.remember();
             p.cooldown = Math.max(0, p.cooldown - PHYSICS.step);
+            p.pop = Math.max(0, p.pop - PHYSICS.step / MOTION.popTime);
         }
         if (this.ghostTime > 0) {
             this.ghostTime -= PHYSICS.step;
@@ -321,9 +326,23 @@ export default class CharacterBase {
         return distance;
     }
 
-    /** つながっている手足の数 */
-    get limbCount() {
-        return ['armL', 'armR', 'legL', 'legR'].filter((u) => this.isAttached(u)).length;
+    /** ひじ・ひざから先のパーツ。手足以外の部位や、すでに外れていれば undefined */
+    lowerOf(unit) {
+        return this.list.find((p) => p.unit === unit && p.name.includes('Lower'));
+    }
+
+    hasLower(unit) {
+        return !!this.lowerOf(unit);
+    }
+
+    /** 先まで揃っている手足の数 */
+    get wholeLimbs() {
+        return ['armL', 'armR', 'legL', 'legR'].filter((u) => this.hasLower(u)).length;
+    }
+
+    /** 腰から下（脚・乗り物）が残っているか */
+    get hasLowerBody() {
+        return LOWER_BODY.some((u) => this.isAttached(u));
     }
 
     // --- 被弾と分離 -------------------------------------------------------------
@@ -331,9 +350,13 @@ export default class CharacterBase {
     /** 当たったパーツを強く揺らし、全身を脱力させる */
     shake(part, nx, power) {
         this.limp = Math.max(this.limp, 0.4 + power * 0.6);
+        part.pop = 1;
+        this.parts.head.pop = Math.max(this.parts.head.pop, 0.6);
         const { velocity } = part.body;
         this.Body.setVelocity(part.body, { x: velocity.x + nx * (2 + power * 4), y: velocity.y - power * 2 });
         for (const p of this.list) this.Body.setAngularVelocity(p.body, p.body.angularVelocity + (this.rng() * 2 - 1) * 0.25 * (0.3 + power));
+        // ひじ・ひざを、左右ばらばらの向きに大きく折る
+        for (const p of this.list) if (p.name.includes('Lower')) this.Body.setAngularVelocity(p.body, p.body.angularVelocity + (this.rng() < 0.5 ? -1 : 1) * (0.15 + power * 0.25));
     }
 
     setFace(face) {
@@ -346,41 +369,75 @@ export default class CharacterBase {
         for (const p of this.list) if (p.unit === unit) p.setState('hurt');
     }
 
-    /** 胴体に当たったときなど、(x, y) にいちばん近い「外せる」部位 */
-    nearestUnit(x, y, allowed) {
+    /** (x, y) にいちばん近い、条件に合うパーツ */
+    nearestPart(x, y, test) {
         let best = null;
         let min = Infinity;
-        for (const { unit, body: { position: p } } of this.list) {
-            if (unit === 'torso' || !allowed(unit)) continue;
-            const d = Math.hypot(p.x - x, p.y - y);
-            if (d < min) [best, min] = [unit, d];
+        for (const part of this.list) {
+            const { x: px, y: py } = part.body.position;
+            const d = Math.hypot(px - x, py - y);
+            if (d < min && test(part)) [best, min] = [part, d];
         }
         return best;
     }
 
     /**
-     * 部位を体から切り離し、独立した物体として飛ばす。外れた位置を返す。
-     * 乗り物を外すと、まだ付いている車輪も一緒に離れる。
+     * 部位を体から切り離し、独立した物体として飛ばす。外れた位置を返す（すでに外れていれば null）。
+     * 手足は、まず先（ひじ・ひざから先）だけが外れ、次に付け根から外れる。
+     * vehicle は残っている車輪ごと、torso は腰から下（脚と乗り物）がまとめて離れる。
      */
     detach(unit, nx, burst) {
-        const parts = this.list.filter((p) => p.unit === unit || (unit === 'vehicle' && p.unit.startsWith('wheel')));
-        if (!parts.length || unit === 'torso') return null;
+        if (unit === 'torso') return this.tearWaist(nx, burst);
+        const lower = this.lowerOf(unit);
+        const parts = lower
+            ? [lower]
+            : this.list.filter((p) => p.unit === unit || (unit === 'vehicle' && p.unit.startsWith('wheel')));
+        if (!parts.length) return null;
+        const at = this.release(parts, nx, burst);
+        this.detached++;
+        this.dropVehicle(nx, burst);
+        return at;
+    }
+
+    /** 腰からちぎれる。足が乗り物に乗ったままなら、ひとまとまりで離れていく */
+    tearWaist(nx, burst) {
+        const lower = this.list.filter((p) => LOWER_BODY.includes(p.unit) || p.unit.startsWith('wheel'));
+        if (!lower.length) return null;
+        const groups = this.isAttached('vehicle') ? [lower] : ['legL', 'legR'].map((u) => lower.filter((p) => p.unit === u)).filter((g) => g.length);
+        const [at] = groups.map((g) => this.release(g, nx, burst));
+        this.detached++;
+        return at;
+    }
+
+    /** 体を支える留め具がすべて外れていたら、乗り物も離す */
+    dropVehicle(nx, burst) {
+        if (!this.isAttached('vehicle') || this.mounts.some((m) => m.hold && this.joined(m))) return;
+        this.release(this.list.filter((p) => p.unit === 'vehicle' || p.unit.startsWith('wheel')), -nx * 0.4, burst * 0.6);
+    }
+
+    joined(j) {
+        return [j.parent, j.child].every((n) => this.list.includes(this.parts[n]));
+    }
+
+    /** パーツのまとまりを体から外して飛ばす */
+    release(parts, nx, burst) {
         const { world } = this.scene.matter;
-        const cut = (list, test) => list.filter((j) => {
-            if (!test(j)) return true;
+        const inside = (j) => [j.parent, j.child].filter((n) => parts.includes(this.parts[n])).length;
+        // 片側だけがこのまとまりに入っている接続（＝体とのつなぎ目）を切る
+        const cut = (list) => list.filter((j) => {
+            if (inside(j) !== 1) return true;
             world.removeConstraint(j.link);
             return false;
         });
-        const inside = (j) => [j.parent, j.child].filter((n) => parts.includes(this.parts[n])).length;
-        // 片側だけがこのまとまりに入っている接続（＝体とのつなぎ目）を切る
-        this.joints = cut(this.joints, (j) => inside(j) === 1);
-        this.mounts = cut(this.mounts, (j) => inside(j) === 1);
+        this.joints = cut(this.joints);
+        this.mounts = cut(this.mounts);
 
         this.list = this.list.filter((p) => !parts.includes(p));
         this.weigh();
-        this.detached++;
+        if (parts.includes(this.parts.frame)) this.balance = null;
         const [lo, hi] = LOOSE.speedCap;
-        this.loose.push({ parts, links: this.joints.filter((j) => inside(j) === 2), cap: lo + (hi - lo) * this.rng(), offscreen: 0 });
+        const links = [...this.joints, ...this.mounts].filter((j) => inside(j) === 2);
+        this.loose.push({ parts, links, cap: lo + (hi - lo) * this.rng(), offscreen: 0 });
 
         const from = parts[0].body.position;
         const at = { x: from.x, y: from.y };
@@ -391,13 +448,12 @@ export default class CharacterBase {
         const vx = (nx * 0.8 + (dx / d) * 0.5) * speed;
         const vy = ((dy / d) * 0.4 - 0.6) * speed;
         const spin = (this.rng() * 2 - 1) * LOOSE.spin;
-        for (const { body } of parts) {
-            this.Body.setVelocity(body, { x: vx, y: body.velocity.y * 0.7 + vy });
-            this.Body.setAngularVelocity(body, spin);
+        for (const p of parts) {
+            p.pop = 1;
+            p.collide(true); // すり抜け中に外れても、単体ではトゲに当たるようにする
+            this.Body.setVelocity(p.body, { x: vx, y: p.body.velocity.y * 0.7 + vy });
+            this.Body.setAngularVelocity(p.body, spin);
         }
-
-        if (unit === 'vehicle') this.balance = null;
-        else if (this.isAttached('vehicle') && !this.mounts.some((m) => m.hold)) this.detach('vehicle', -nx * 0.4, burst * 0.6);
         return at;
     }
 
@@ -423,11 +479,22 @@ export default class CharacterBase {
         const { world } = this.scene.matter;
         links.forEach((j) => world.removeConstraint(j.link));
         this.joints = this.joints.filter((j) => !links.includes(j));
+        this.mounts = this.mounts.filter((j) => !links.includes(j));
         parts.forEach((p) => p.destroy(world));
     }
 
+    /** 位置は滑らかに、体の形は MOTION.pose ごとにだけ更新して、昔のアニメのようにカクカク見せる */
     render(alpha) {
-        for (const p of this.all()) p.render(alpha);
+        const all = this.all();
+        for (const p of all) p.render(alpha);
+        const frame = `${Math.floor(this.time / MOTION.pose)}/${this.list.length}/${all.length}`;
+        const fresh = frame !== this.frame;
+        this.frame = frame;
+        for (const parts of [this.list, ...this.loose.map((l) => l.parts)]) {
+            const [anchor] = parts;
+            // 先に全員の位置を読む必要があるため、基準のパーツは最後に動かす
+            for (const p of [...parts.slice(1), anchor]) fresh || !p.pose ? p.holdPose(anchor) : p.applyPose(anchor);
+        }
     }
 
     /** keepViews: 物理だけ片付けて、絵はその場に残す */

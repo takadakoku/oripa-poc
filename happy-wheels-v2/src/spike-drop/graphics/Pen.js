@@ -3,8 +3,8 @@ const RES = 2.5;
 const INK = '#1c1a18';
 
 /**
- * 古い Flash ゲーム風の、少し歪んだ太い線で描くためのペン。
- * すべての図形を短い線分に分けて、頂点を少しずつずらして描く。
+ * マウスで描いたような、歪んで太さの揃わない線のペン。
+ * すべての図形を短い線分に分け、頂点と線の太さを少しずつずらして描く。
  */
 export default class Pen {
     constructor(ctx, seed = 1) {
@@ -21,11 +21,10 @@ export default class Pen {
     }
 
     /** 多角形・折れ線 */
-    poly(points, { fill, stroke = INK, width = 2.4, closed = true, rough = 0.55, step = 9 } = {}) {
+    poly(points, { fill, stroke = INK, width = 1.7, closed = true, rough = 0.7, step = 9 } = {}) {
         const { ctx } = this;
-        ctx.beginPath();
+        const path = [points[0]];
         const n = closed ? points.length : points.length - 1;
-        ctx.moveTo(points[0][0], points[0][1]);
         for (let i = 0; i < n; i++) {
             const [ax, ay] = points[i];
             const [bx, by] = points[(i + 1) % points.length];
@@ -33,18 +32,25 @@ export default class Pen {
             for (let j = 1; j <= k; j++) {
                 const t = j / k;
                 const r = j === k && i === n - 1 ? 0 : rough;
-                ctx.lineTo(ax + (bx - ax) * t + this.rand() * r, ay + (by - ay) * t + this.rand() * r);
+                path.push([ax + (bx - ax) * t + this.rand() * r, ay + (by - ay) * t + this.rand() * r]);
             }
         }
-        if (closed) ctx.closePath();
         if (fill) {
+            ctx.beginPath();
+            path.forEach(([x, y]) => ctx.lineTo(x, y));
+            ctx.closePath();
             ctx.fillStyle = fill;
             ctx.fill();
         }
         if (stroke) {
             ctx.strokeStyle = stroke;
-            ctx.lineWidth = width;
-            ctx.stroke();
+            for (let i = 1; i < path.length; i++) {
+                ctx.lineWidth = width * (1 + this.rand() * 0.28);
+                ctx.beginPath();
+                ctx.moveTo(...path[i - 1]);
+                ctx.lineTo(...path[i]);
+                ctx.stroke();
+            }
         }
         return this;
     }

@@ -1,22 +1,26 @@
-import { SPIKES } from '../config/gameConfig.js';
+import { SPIKES, SPIKE_HIT } from '../config/gameConfig.js';
 import { SPIKE_PAD, spikeKey } from '../graphics/stageArt.js';
 import { CATEGORY } from './BodyPart.js';
 
-/** トゲ 1 本。(x, y) は根元の中央、side は -1 = 左の壁、1 = 右の壁、angle は水平からの傾き */
+/** 針状のトゲ 1 本。(x, y) は根元の中央、side は -1 = 左の壁、1 = 右の壁、angle は水平からの傾き */
 export default class Spike {
-    constructor(scene, { type, variant, scale, side, x, y, angle }, breakable) {
+    constructor(scene, { type, scale, side, x, y, angle }, breakable) {
         this.scene = scene;
         this.side = side;
+        this.y = y;
+        this.type = type;
         const { base, len: baseLen } = SPIKES[type];
         const len = baseLen * scale;
         this.dir = { x: -side * Math.cos(angle), y: -side * Math.sin(angle) }; // 根元から先端への向き
         this.tip = { x: x + this.dir.x * len, y: y + this.dir.y * len };
 
-        // 見た目より少しだけ小さい三角形。壊せるときは押し返さない（sensor）
-        const h = base * scale * 0.45;
-        const reach = len * 0.96;
-        const verts = [{ x: 0, y: -h }, { x: -side * reach, y: 0 }, { x: 0, y: h }];
-        this.body = scene.matter.add.fromVertices(x + (this.dir.x * reach) / 3, y + (this.dir.y * reach) / 3, [verts], {
+        // 先がわずかに細い棒。見た目と同じ根元・向き・長さから作る。壊せるときは押し返さない（sensor）
+        const { verts: Verts } = scene.matter;
+        const h = (base / 2 + SPIKE_HIT.base) * scale;
+        const reach = -side * len * SPIKE_HIT.reach;
+        const verts = [{ x: 0, y: -h }, { x: reach, y: -SPIKE_HIT.tip }, { x: reach, y: SPIKE_HIT.tip }, { x: 0, y: h }];
+        const center = Math.abs(Verts.centre(verts).x);
+        this.body = scene.matter.add.fromVertices(x + this.dir.x * center, y + this.dir.y * center, [verts], {
             isStatic: true,
             isSensor: breakable,
             friction: 0.05,
@@ -26,7 +30,7 @@ export default class Spike {
         this.body.plugin.spike = this;
 
         const w = baseLen + SPIKE_PAD * 2;
-        this.view = scene.add.image(x, y, spikeKey(type, variant))
+        this.view = scene.add.image(x, y, spikeKey(type))
             .setDepth(10)
             .setDisplaySize(w * scale, (base + SPIKE_PAD * 2) * scale)
             .setFlipX(side > 0)
@@ -34,9 +38,10 @@ export default class Spike {
             .setRotation(angle);
     }
 
-    /** 当たった跡 */
+    /** 血の付いた絵に替える */
     stain() {
-        this.view.setTint(0xff9d94);
+        const { displayWidth, displayHeight } = this.view;
+        this.view.setTexture(spikeKey(this.type, true)).setDisplaySize(displayWidth, displayHeight);
     }
 
     /** 胴体より手前に出して、突き抜けて見せる */

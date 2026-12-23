@@ -5,7 +5,7 @@ import { popText } from '../systems/AnimationSystem.js';
 const GRAZE_WORDS = ['ギリギリ！', 'セーフ！', 'スレスレ！', 'あぶねっ！'];
 const toInt = (css) => Phaser.Display.Color.HexStringToColor(css).color;
 
-/** 落下中の、レアリティごとの特別な見た目: 後光、軌跡、ギリギリ回避、復活 */
+/** 落下中の、レアリティごとの特別な見た目: 後光、軌跡、ギリギリ回避 */
 export default class RarityEffect {
     constructor(scene, { aura, trail }) {
         this.scene = scene;
@@ -63,31 +63,9 @@ export default class RarityEffect {
         popText(this.scene, x - side * 110, y - 90, GRAZE_WORDS[Math.floor(Math.random() * GRAZE_WORDS.length)], { size: 36, color: '#8df0ff', hold: 520 });
     }
 
-    /** 無敵中に当たったときの火花 */
+    /** UR がトゲを壊したときの火花 */
     spark(x, y) {
         this.stars.setParticleTint(this.auraColor ? toInt(this.auraColor) : 0xffffff);
         this.stars.explode(8, x, y);
-    }
-
-    /** 復活。hero は作り直した全身。バラバラの位置（from）から集まってきて、元の姿に戻る */
-    revive(hero, from, color, duration) {
-        const { scene } = this;
-        const tint = toInt(color);
-        for (const part of hero.list) {
-            const { view, body } = part;
-            const start = from[part.name] ?? { x: hero.x + (Math.random() * 2 - 1) * 260, y: hero.y - 520, rotation: Math.random() * 6 };
-            view.setPosition(start.x, start.y).setRotation(start.rotation);
-            scene.tweens.add({ targets: view, x: body.position.x, y: body.position.y, rotation: body.angle, duration, ease: 'Back.easeIn' });
-        }
-        const { x, y } = hero;
-        const halo = scene.add.image(x, y, 'effects/aura').setDepth(28).setTint(tint).setScale(0.05);
-        scene.tweens.add({ targets: halo, scale: this.auraScale * 2.6, angle: 160, duration: duration + 200, ease: 'Quad.easeOut', onComplete: () => halo.destroy() });
-        popText(scene, x, y - 150, '復活！！', { size: 62, color, hold: duration + 250 });
-    }
-
-    reviveDone(x, y, color) {
-        this.stars.setParticleTint(toInt(color));
-        this.stars.explode(26, x, y);
-        this.scene.cameras.main.flash(160, 255, 255, 255);
     }
 }

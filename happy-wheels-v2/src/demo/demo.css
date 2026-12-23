@@ -1,5 +1,5 @@
 /* 確認用ページ（組み込み先サイトの代わり）。コンポーネントには含まれない */
-html, body { margin: 0; height: 100%; background: #3b2a1d; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; background: #1b1b1e; overscroll-behavior: none; }
 
 .demo {
     height: 100vh;
@@ -25,15 +25,15 @@ html, body { margin: 0; height: 100%; background: #3b2a1d; overscroll-behavior: 
 .demo__bar button,
 .demo__bar select {
     min-height: 44px;
-    border: 1px solid #8b6b50;
+    border: 1px solid #6a6a70;
     border-radius: 6px;
-    background: #3b2a1d;
-    color: #f4e9d8;
+    background: #1b1b1e;
+    color: #eeeeee;
     font: inherit;
     cursor: pointer;
 }
 
 .demo__bar button { flex: 1 1 0; min-width: 44px; }
 .demo__bar select { padding: 0 8px; }
-.demo__bar button[aria-pressed="true"] { background: #f4e9d8; color: #3b2a1d; }
+.demo__bar button[aria-pressed="true"] { background: #eeeeee; color: #1b1b1e; }
 .demo__bar :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

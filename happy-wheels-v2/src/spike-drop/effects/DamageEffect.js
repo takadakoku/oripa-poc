@@ -3,7 +3,7 @@ import { popText } from '../systems/AnimationSystem.js';
 
 const WORDS = ['ガッ！', 'グサッ！', 'イテッ！', 'ゴンッ！', 'ギャー！'];
 
-/** トゲに当たったとき: 白いフラッシュ、赤い粒、擬音 */
+/** トゲに当たったとき: 血しぶき、赤い粒、擬音 */
 export default class DamageEffect {
     constructor(scene) {
         this.scene = scene;
@@ -29,7 +29,7 @@ export default class DamageEffect {
         this.drops.explode(3, x, y);
     }
 
-    flash(x, y, size, tint = 0xffffff) {
+    flash(x, y, size, tint = 0xb3161b) {
         const f = this.scene.add.image(x, y, 'effects/flash').setDepth(50).setAngle(Math.random() * 360).setTint(tint);
         f.setDisplaySize(120 * size, 120 * size);
         this.scene.tweens.add({ targets: f, scale: f.scale * 1.3, duration: 110, onComplete: () => f.destroy() });
