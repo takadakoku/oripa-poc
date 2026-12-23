@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
-import { ACTIVE, BREAK, CROUCH, FLOOR_Y, HANG, HOLD, MIN_VIEW_HEIGHT, PHYSICS, POINTS, SPIKE, START_X, START_Y, WIDTH } from '../config.js';
+import { ACTIVE, BREAK, CROUCH, HANG, HOLD, MIN_VIEW_HEIGHT, PHYSICS, SPIKE, START_X, START_Y, WIDTH } from '../config.js';
 import { IMAGES } from '../characters.js';
 import Gore from '../effects/Gore.js';
+import Sparks from '../effects/Sparks.js';
+import { buildBody, SIZE } from '../body.js';
+import { EQUIPMENT } from '../equipment.js';
+import Premium from '../objects/Premium.js';
 import { END_WINDOW } from '../rarity.js';
 import { planJump } from '../jump.js';
 import { pointsAt } from '../points.js';
 import Random from '../random.js';
-import Ragdoll, { FEET } from '../objects/Ragdoll.js';
+import Items from '../objects/Items.js';
+import Ragdoll from '../objects/Ragdoll.js';
 import Stage from '../objects/Stage.js';
 import Sound from '../systems/Sound.js';
 
@@ -27,21 +32,34 @@ export default class GameScene extends Phaser.Scene {
         for (let i = 0; i < 20; i++) rnd.next(); // 近い種どうしでも、最初から違う値になるように
         this.matter.world.setGravity(0, PHYSICS.gravity);
         const { jumps, touch } = run.config;
-        this.plan = planJump(jumps[Math.floor(rnd.next() * jumps.length)], touch + rnd.between(-120, 120), FEET);
-        this.stage = new Stage(this);
-        this.hero = new Ragdoll(this, START_X, START_Y - FEET, rnd, run.character);
+        const jump = jumps[Math.floor(rnd.next() * jumps.length)];
+        const jitter = rnd.between(-120, 120);
+        this.spec = EQUIPMENT[run.equipment];
+        this.targets = this.planHits();
+        const feet = buildBody(run.equipment).foot * SIZE;
+        const hold = run.premium ? Premium.length / PHYSICS.step + 40 : 0;
+        this.plan = planJump(jump, this.targets ? this.targets[0] : touch + jitter, feet, this.spec, hold);
+        this.stage = new Stage(this, Math.max(24, this.spec.width[1] + 6));
+        this.items = new Items(this, this.stage, run.seed);
+        this.hero = new Ragdoll(this, START_X, START_Y - feet, rnd, run.character, run.equipment);
         this.hero.time = rnd.between(0, 4000); // 手足の振り始めを毎回変える
         this.hero.keepHead = run.config.keepHead;
         this.gore = new Gore(this, this.stage);
+        this.sparks = new Sparks(this);
+        this.premium = run.premium ? new Premium(this, this.stage) : null;
         this.sfx = new Sound(this.sound);
         this.revealed = false;
         this.torn = 0; // 体が外れた回数
         this.tearWait = 0;
-        this.phase = 'wait'; // wait → fall → landed（ゴール）または hang（トゲに刺さった）
+        this.gearWait = 0;
+        this.fallTime = 0; // 落ち始めてからの時間(ms)
+        this.blast = null; // パンツ一丁で吹き飛んでいる間の { dir, time }
+        this.phase = 'wait'; // wait → fall → hang（トゲに刺さって終わり）
         this.clock = 0;
         this.rest = 0;
         this.hits = 0;
         this.points = 0;
+        this.earned = 0; // points のうち、深さだけで増えた分
         this.drift = 0; // 跳ね返った後の、横の速さ
         this.slips = 0; // 引っかかりを外した回数
         this.stuck = { y: 0, time: 0 };
@@ -71,10 +89,15 @@ export default class GameScene extends Phaser.Scene {
             this.step();
         }
         const t = this.rest / PHYSICS.step;
-        this.hero.render(t);
+        const { hero } = this;
+        hero.render(t);
         this.gore.render();
+        this.items.render(delta);
+        this.sparks.render();
         this.follow(delta);
-        this.stage.render(this.camY - this.viewHeight / 2, this.camY + this.viewHeight / 2);
+        const [top, bottom] = [this.camY - this.viewHeight / 2, this.camY + this.viewHeight / 2];
+        this.stage.render(top, bottom);
+        this.premium?.render(hero, top, bottom, this.scale.width / this.zoom);
     }
 
     step() {
@@ -85,21 +108,43 @@ export default class GameScene extends Phaser.Scene {
             else hero.crouch(Math.max(0, 1 - (HOLD - this.clock) / CROUCH));
         }
         stage.activate(hero.y - ACTIVE[0], hero.y + ACTIVE[1]);
-        hero.discard(hero.y - ACTIVE[0] + 50, Math.min(hero.y + ACTIVE[1] - 50, FLOOR_Y - 100));
-        hero.beforeStep(this.phase === 'landed' || (this.phase === 'hang' && this.clock > this.endedAt + HANG.struggle));
+        hero.discard(hero.y - ACTIVE[0] + 50, hero.y + ACTIVE[1] - 50);
+        if (hero.falling && !this.ended) this.fallTime += PHYSICS.step;
+        hero.ghost = !this.touchable;
+        if (this.spec.openDelay && !hero.canopy && !this.ended && this.fallTime > this.spec.openDelay) {
+            hero.openChute();
+            this.sfx.play('chute');
+        }
+        hero.beforeStep(!this.blast && this.ended && this.clock > this.endedAt + HANG.struggle);
         this.matter.world.step(PHYSICS.step);
         hero.afterStep();
         this.gore.step(PHYSICS.step);
+        this.sparks.step(PHYSICS.step);
+        this.premium?.step(hero, hero.falling);
+        this.gearWait -= PHYSICS.step;
+        if (this.blast) this.fly();
         this.tearWait -= PHYSICS.step;
         if (this.phase === 'fall') {
             this.glide();
-            this.points = Math.max(this.points, pointsAt(hero.y)); // 跳ね上がっても減らさない
+            this.earn();
             if (hero.falling) this.freeStuck();
             this.approachEnd();
-        } else if (this.ended && !this.revealed && this.clock > this.endedAt + (this.phase === 'hang' ? HANG.reveal : HANG.goal)) {
+        } else if (this.ended && !this.blast && !this.revealed && this.clock > this.endedAt + HANG.reveal) {
             this.revealed = true;
             this.scene.get('UIScene').reveal();
         }
+    }
+
+    /** 落ちた分のポイントを足し、アイテムを拾ったら合計を倍にする */
+    earn() {
+        const earned = Math.max(this.earned, pointsAt(this.hero.y)); // 跳ね上がっても減らさない
+        this.points += earned - this.earned;
+        this.earned = earned;
+        const item = this.items.step(this.hero);
+        if (!item) return;
+        this.points *= item.times;
+        this.sfx.play('boost', item.level);
+        this.scene.get('UIScene').boost(item);
     }
 
     jump() {
@@ -108,6 +153,7 @@ export default class GameScene extends Phaser.Scene {
         this.stage.leaveStart();
         this.hero.jump(this.plan.at(1) - this.plan.at(0), -this.plan.lift);
         this.sfx.play('jump');
+        if (this.premium) this.sfx.play('rainbow');
     }
 
     /** 最初に触れるまでは、決めておいた軌道に沿わせる */
@@ -120,6 +166,13 @@ export default class GameScene extends Phaser.Scene {
                 this.sfx.play('fall');
             } else hero.leap(this.air);
         }
+        const due = this.targets ? this.targets[this.hits] + 60 : this.hits ? Infinity : plan.depth + 150;
+        if (hero.y > due) {
+            // 当たるはずの深さを過ぎた。壁へ寄せて、必ずトゲに触れさせる
+            this.drift = 7 * (Math.sign(this.drift) || plan.side);
+            hero.push((this.drift - velocity.x) * 0.12, 0);
+            return;
+        }
         if (this.hits) {
             hero.push((this.drift - velocity.x) * 0.12, 0);
             return;
@@ -128,8 +181,24 @@ export default class GameScene extends Phaser.Scene {
         hero.push((plan.at(t + 1) - plan.at(t) + (plan.at(t) - hero.x) * 0.06 - velocity.x) * 0.3, 0);
     }
 
+    /**
+     * 接触できる回数が決まっている装備の、当たる深さ。最後の 1 つが、レアリティで決まっている終わる深さになる。
+     * 物理演算の成り行きで終わる場所（＝見える当選結果）が変わらないように、当たる深さのほうを先に決めておく
+     */
+    planHits() {
+        const { maxSpikeHits, hitInterval } = this.spec;
+        if (maxSpikeHits === null) return null;
+        return Array.from({ length: maxSpikeHits + 1 }, (_, i) => this.run.config.end + 20 - (maxSpikeHits - i) * (hitInterval ?? 0));
+    }
+
+    /** 今、トゲに触れてよいか。プレミアム演出の間と、次に当たる深さの手前では、すり抜けさせる */
+    get touchable() {
+        if (this.premium?.busy) return false;
+        return !this.targets || this.ended || this.hero.y > this.targets[this.hits] - 130;
+    }
+
     get ended() {
-        return this.phase === 'hang' || this.phase === 'landed';
+        return this.phase === 'hang';
     }
 
     /**
@@ -138,22 +207,23 @@ export default class GameScene extends Phaser.Scene {
      */
     rebound(dir) {
         const { hero, stage, run: { config: { end } } } = this;
-        const goal = (end ?? FLOOR_Y) + 90;
-        const steps = Math.max(1, (goal - hero.y) / (PHYSICS.maxFall * 0.94)); // 当たった直後は落ちるのが少し遅い
-        const reach = SPIKE.length + 22;
+        const goal = this.targets ? this.targets[this.hits] : end + 90;
+        const steps = Math.max(1, (goal - hero.y) / (hero.fallCap * 0.94)); // 当たった直後は落ちるのが少し遅い
+        const reach = SPIKE.length + (this.targets ? this.spec.width[dir < 0 ? 0 : 1] : 22);
         const across = Math.max(30, dir > 0 ? stage.edgeAt(1, goal) - reach - hero.x : hero.x - stage.edgeAt(-1, goal) - reach);
         // 遅すぎるなら、壁の間を何度か往復する速さにする
-        const trips = Math.max(1, Math.ceil((2.4 * steps) / across));
-        this.drift = dir * Math.min(6.5, (across * trips) / steps);
+        const trips = this.targets ? 1 : Math.max(1, Math.ceil((2.4 * steps) / across));
+        this.drift = dir * Math.min(this.targets ? 7.6 : 6.5, (across * trips) / steps);
     }
 
     /** 終わる深さの範囲を抜けそうなときの保険。進んでいる側のトゲに刺す */
     approachEnd() {
         const { hero, stage, run: { config: { end } } } = this;
-        if (end && hero.y > end + END_WINDOW - 100) this.impale(stage.nearestRod(hero.x, hero.y + 40, Math.sign(this.drift)));
+        if (this.targets) return; // 必ず実際の接触で終わる（glide）
+        if (hero.y > end + END_WINDOW - 100) this.impale(stage.nearestRod(hero.x, hero.y + 40, Math.sign(this.drift)));
     }
 
-    /** トゲに刺さって終わる（UR 以外） */
+    /** トゲに刺さって終わる */
     impale(rod) {
         const { hero, gore, stage, run: { config } } = this;
         this.phase = 'hang';
@@ -166,9 +236,22 @@ export default class GameScene extends Phaser.Scene {
         this.tear(hero.burst(config.finale));
     }
 
+    /** 落下を省略して、カードを公開する。当選結果は変わらない */
+    skip() {
+        if (this.revealed) return;
+        const { end } = this.run.config;
+        this.points += Math.max(0, pointsAt(end) - this.earned);
+        this.earned = Math.max(this.earned, pointsAt(end));
+        this.phase = 'hang';
+        this.blast = null;
+        this.revealed = true;
+        this.scene.get('UIScene').reveal();
+        this.scene.pause();
+    }
+
     /** 落下の先が見えるよう、キャラクターを画面の上寄りに置く */
     follow(delta) {
-        const target = Math.min(this.hero.parts.torso.view.y + this.viewHeight * 0.14, FLOOR_Y + 110 - this.viewHeight / 2);
+        const target = this.hero.parts.torso.view.y + this.viewHeight * 0.14;
         this.camY += (target - this.camY) * (1 - 0.86 ** (delta / PHYSICS.step));
         this.cameras.main.centerOn(WIDTH / 2, this.camY);
     }
@@ -178,25 +261,34 @@ export default class GameScene extends Phaser.Scene {
             const [me, other] = bodyA.plugin?.part ? [bodyA, bodyB] : [bodyB, bodyA];
             const part = me.plugin?.part;
             if (!part || this.phase === 'wait') continue;
+            if (part.sail) {
+                if (!part.loose && other.label === 'spike' && this.phase === 'fall') this.ripChute(part, other);
+                continue;
+            }
             if (part.loose) {
                 this.onLoose(part, me, other);
                 continue;
             }
             if (this.phase !== 'fall') continue;
-            if (other.label === 'floor') {
-                this.land();
-                return;
-            }
             if (other.label !== 'spike' || part.cooldown > 0) continue;
             const speed = Math.hypot(me.velocity.x, me.velocity.y);
             if (speed < 2.5) continue;
             for (const p of this.hero.list) p.cooldown = Math.max(p.cooldown, p === part ? 450 : 130);
+            const count = this.spec.maxSpikeHits;
             this.hits++;
             // 障害物から離れる向きへ弾く
             const nx = Math.sign(me.position.x - other.position.x) || 1;
             const power = Math.min(1, 0.35 + speed / 18);
+            if (count !== null && this.hits <= count) {
+                this.guard(part, nx, power);
+                return;
+            }
+            if (count === 0) {
+                this.blow(part, nx);
+                return;
+            }
             // 終わる深さの少し手前からは、当たったら刺さる。体がいる高さの、当たった側のトゲを選ぶ
-            if (this.run.config.end && this.hero.y > this.run.config.end - 150) {
+            if (count !== null || this.hero.y > this.run.config.end - 150) {
                 this.impale(this.stage.nearestRod(this.hero.x, this.hero.y + 40, -nx));
                 return;
             }
@@ -206,18 +298,93 @@ export default class GameScene extends Phaser.Scene {
         }
     }
 
+    /** 鎧が防いだ。体は傷つかず、装甲だけが壊れて飛ぶ */
+    guard(part, nx, power) {
+        const { hero, hits, sparks, sfx } = this;
+        const { x, y } = part.body.position;
+        hero.hit(part, nx, power * 0.8);
+        hero.breakArmor(hits, nx);
+        const heavy = hits > 1;
+        sparks.burst(x, y, heavy ? 60 : 28, 'metal', heavy ? 15 : 10, hero.parts.torso.body.velocity.y * 0.6);
+        sfx.play('clang', heavy ? 1.5 : 0.9);
+        this.scene.get('UIScene').guard(hits, this.spec.maxSpikeHits);
+        this.rebound(nx);
+    }
+
+    /** パンツ一丁。触れた瞬間に終わりが決まり、大げさに吹き飛んでから反対側のトゲに刺さる */
+    blow(part, nx) {
+        const { hero, sparks, gore, sfx } = this;
+        this.phase = 'hang';
+        this.endedAt = this.clock;
+        this.blast = { dir: nx, time: 0 };
+        const { x, y } = part.body.position;
+        sparks.burst(x, y, 26, 'star', 13);
+        gore.splash(x, y, 14, { x: nx * 4, y: -3 }, 5);
+        for (const { body } of hero.list) hero.Body.setVelocity(body, { x: nx * 6, y: -11.5 });
+        sfx.play('blast');
+        this.scene.get('UIScene').shout('ギャーーッ!!');
+    }
+
+    /** 吹き飛んでいる間。回りながら飛び、落ち始めたら刺さる */
+    fly() {
+        const { hero, blast, stage } = this;
+        blast.time += PHYSICS.step;
+        hero.slip = 100; // 途中のトゲはすり抜ける
+        const { velocity } = hero.parts.torso.body;
+        hero.push((blast.dir * 5 - velocity.x) * 0.1, 0);
+        hero.twist('torso', blast.dir * 0.05);
+        if (blast.time < 900) return;
+        this.blast = null;
+        this.impale(stage.nearestRod(hero.x, hero.y + 40, blast.dir));
+    }
+
+    /** 傘がトゲに触れた。体への接触には数えない */
+    ripChute(part, spike) {
+        if (part.cooldown > 0) return;
+        part.cooldown = 320;
+        const { x, y } = spike.position;
+        this.sparks.burst(x, y, 12, 'cloth', 6);
+        this.sfx.play('rip');
+        this.hero.ripChute(0.55);
+    }
+
+    /** 装備に当たった、または装備が外れたときの演出 */
+    clatter(part, count) {
+        const { x, y } = part.body.position;
+        const wood = part.name.startsWith('stilt');
+        this.sparks.burst(x, y, count, wood ? 'wood' : 'metal', 9, part.body.velocity.y * 0.5);
+        this.sfx.play(wood ? 'crack' : 'clang', 0.7);
+    }
+
     /** 当たったときの演出と、体の分離 */
     impact(part, spike, power) {
         const { hero, gore, sfx } = this;
         const { x, y } = part.body.position;
-        this.stage.stain(spike);
-        gore.splash(x, y, Math.round(8 + power * 12), part.body.velocity, 3 + power * 2.5);
+        if (part.gear) this.clatter(part, 14);
+        else {
+            this.stage.stain(spike);
+            gore.splash(x, y, Math.round(8 + power * 12), part.body.velocity, 3 + power * 2.5);
+        }
         const { tears, end } = this.run.config;
-        const depth = Math.max(0, (hero.y - BREAK.from) / ((end ?? FLOOR_Y) - BREAK.from));
+        const depth = Math.max(0, (hero.y - BREAK.from) / (end - BREAK.from));
         const allowed = this.tearWait <= 0 && this.torn < Math.ceil(tears * depth);
-        const torn = hero.wear(part, power, allowed);
-        if (torn) this.tear(torn);
-        else sfx.play('hit', power);
+        const torn = hero.wear(part, power, allowed, this.gearWait <= 0);
+        if (torn?.kind === 'gear') this.dropGear(torn.joint);
+        else if (torn) this.tear(torn);
+        else if (!part.gear) sfx.play('hit', power);
+    }
+
+    /** 乗り物や竹馬が外れた。支えを失って、体の傾きも変わる */
+    dropGear({ child, parent }) {
+        const { hero } = this;
+        this.gearWait = 260;
+        if (child.broken) child.view.setTexture(child.broken);
+        this.clatter(child, 26);
+        if (!parent.gear) {
+            const side = child.name.endsWith('L') ? -1 : 1;
+            hero.twist('torso', side * 0.16);
+            hero.twist('pelvis', side * 0.12);
+        }
     }
 
     /** 関節が外れたときの演出 */
@@ -230,26 +397,18 @@ export default class GameScene extends Phaser.Scene {
         this.gore.tear({ part: parent, ...ends[0] }, { part: child, ...ends[1] }, kind);
     }
 
-    /** 外れたパーツが、トゲや床に当たったとき */
+    /** 外れたパーツが、トゲに当たったとき */
     onLoose(part, body, other) {
         const speed = Math.hypot(body.velocity.x, body.velocity.y);
         if (part.cooldown > 0 || speed < 3) return;
         part.cooldown = 350;
+        if (part.gear) {
+            if (Math.abs(body.position.y - this.camY) < this.viewHeight / 2) this.clatter(part, 6);
+            return;
+        }
         this.gore.splash(body.position.x, body.position.y, 5, { x: body.velocity.x * 0.5, y: 0 }, 3);
         if (other.label === 'spike') this.stage.stain(other);
         if (Math.abs(body.position.y - this.camY) < this.viewHeight / 2) this.sfx.play('plop');
-    }
-
-    land() {
-        this.phase = 'landed';
-        this.points = pointsAt(FLOOR_Y) + POINTS.goal;
-        this.endedAt = this.clock;
-        const { hero, gore } = this;
-        hero.setFace('dead', 900);
-        gore.puff(hero.x, FLOOR_Y);
-        gore.splash(hero.x, FLOOR_Y - 12, 60, { x: 0, y: 0 }, 9);
-        this.sfx.play('land');
-        this.sfx.play('goal');
     }
 
     /** ほとんど落ちていない状態が続いたら、引っかかりを外す */

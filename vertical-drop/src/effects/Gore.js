@@ -1,11 +1,11 @@
-import { FLOOR_Y, GORE } from '../config.js';
+import { GORE } from '../config.js';
 
 const RED = 0xd90f12;
 const DARK = 0x9b0a0f;
 const GUT = [0xe58a92, 0xb9525f];
 const rand = (a, b) => a + Math.random() * (b - a);
 
-/** 飛沫・切り口・はみ出した腸・飛び散る肉片・土煙。見た目だけで、落ち方には影響しない */
+/** 飛沫・切り口・はみ出した腸・飛び散る肉片。見た目だけで、落ち方には影響しない */
 export default class Gore {
     constructor(scene, stage) {
         this.stage = stage;
@@ -15,7 +15,6 @@ export default class Gore {
         this.bits = [];
         this.stumps = [];
         this.guts = [];
-        this.dust = [];
     }
 
     // --- 発生 -----------------------------------------------------------------
@@ -57,10 +56,6 @@ export default class Gore {
         this.guts.push({ a, b, reach, nodes: Array.from({ length: count }, () => ({ x: p.x + rand(-3, 3), y: p.y + rand(-3, 3), px: p.x, py: p.y })) });
     }
 
-    puff(x, y, count = 10) {
-        for (let i = 0; i < count; i++) this.dust.push({ x: x + rand(-40, 40), y: y - 4, vx: rand(-3, 3), vy: rand(-2.2, -0.3), r: rand(7, 17), life: 600 });
-    }
-
     // --- 更新 -----------------------------------------------------------------
 
     /** 物理 1 step ごとに呼ぶ */
@@ -100,29 +95,17 @@ export default class Gore {
                 b.vx *= -0.5;
             }
             b.angle += b.spin;
-            if (b.y > FLOOR_Y - 5) {
-                b.y = FLOOR_Y - 5;
-                b.vy *= -0.35;
-                b.vx *= 0.7;
-                b.spin *= 0.5;
-            }
             return true;
         });
         if (this.bits.length > 60) this.bits.splice(0, this.bits.length - 60);
         for (const g of this.guts) this.stepGut(g);
-        this.dust = this.dust.filter((d) => {
-            d.x += d.vx;
-            d.y += d.vy;
-            d.vx *= 0.94;
-            return (d.life -= ms) > 0;
-        });
     }
 
     stepGut(g) {
         const { nodes } = g;
         for (const n of nodes) {
             const [vx, vy] = [(n.x - n.px) * 0.97, (n.y - n.py) * 0.97];
-            Object.assign(n, { px: n.x, py: n.y, x: n.x + vx, y: Math.min(FLOOR_Y - 4, n.y + vy + 0.3) });
+            Object.assign(n, { px: n.x, py: n.y, x: n.x + vx, y: n.y + vy + 0.3 });
         }
         const start = spot(g.a);
         const end = g.b && spot(g.b);
@@ -164,7 +147,6 @@ export default class Gore {
             g.fillStyle(d.dark || d.stuck ? DARK : RED);
             g.fillRect(d.x - d.r, d.y - d.r * 0.6, d.r * 2, d.r * 1.2).fillRect(d.x - d.r * 0.6, d.y - d.r, d.r * 1.2, d.r * 2);
         }
-        for (const d of this.dust) g.fillStyle(0xe2d8c4, d.life / 700).fillCircle(d.x, d.y, d.r * (1.4 - d.life / 1500));
     }
 
     /** 切り口。ぎざぎざの肉と、突き出た骨 */

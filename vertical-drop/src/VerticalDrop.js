@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CHARACTERS } from './characters.js';
+import { canEquip, canPremium, EQUIPMENT, pickCast } from './equipment.js';
 import { RARITIES } from './rarity.js';
 import GameScene from './scenes/GameScene.js';
 import UIScene from './scenes/UIScene.js';
@@ -12,6 +13,8 @@ import UIScene from './scenes/UIScene.js';
  * rarity     N / R / SR / SSR / UR（必須。抽選はしない）
  * card       { name, image, ... }（必須。image を省略するか読み込めなければ、仮のカードを描く）
  * character  mustache / beard / visor / beanie（省略するとランダム） / seed ステージの種（省略するとランダム）
+ * equipment  none / bicycle / wheelchair / full_armor / underwear / stilts / parachute（card.equipment でも指定できる。省略するとランダム）
+ * premium    true でレインボー発光の演出（card.premium でも指定できる。省略すると SR 以上でたまに出る）
  * onReveal({ rarity, card })  カードが出た瞬間 / onFinish({ rarity, card })  公開演出の終わり
  */
 export default class VerticalDrop {
@@ -61,8 +64,15 @@ export default class VerticalDrop {
 
     newRun() {
         const { rarity, card, character, seed } = this.options;
+        const { equipment, premium } = this.cast;
         const n = seed ?? Math.floor(Math.random() * 2 ** 31);
-        return { rarity, card, seed: n, character: character ?? CHARACTERS[n % CHARACTERS.length], config: RARITIES[rarity] };
+        return { rarity, card, seed: n, character: character ?? CHARACTERS[n % CHARACTERS.length], config: RARITIES[rarity], equipment, premium };
+    }
+
+    /** 落下を省略して、すぐにカードを公開する。公開した後は何もしない */
+    skip() {
+        const scene = this.ready && this.game.scene.getScene('GameScene');
+        if (scene?.hero && this.game.scene.isActive('UIScene')) scene.skip();
     }
 
     /** 間違った内容を当選結果として見せないよう、不正な値はエラーにする */
@@ -73,7 +83,15 @@ export default class VerticalDrop {
         if (!card) throw new Error('card を指定してください');
         if (card.rarity && card.rarity !== rarity) throw new Error(`rarity (${rarity}) と card.rarity (${card.rarity}) が一致していません`);
         if (character && !CHARACTERS.includes(character)) throw new Error(`未定義のキャラクターです: ${character}`);
+        // 装備と演出は、当選結果とは別に決める。ここで一度だけ決めて、もう一度見せるときも同じものを使う
+        const cast = pickCast(rarity, next.seed ?? Math.floor(Math.random() * 2 ** 31));
+        const equipment = next.equipment ?? card.equipment ?? cast.equipment;
+        const premium = next.premium ?? card.premium ?? cast.premium;
+        if (!Object.hasOwn(EQUIPMENT, equipment)) throw new Error(`未定義の装備です: ${equipment}`);
+        if (!canEquip(equipment, rarity)) throw new Error(`${rarity} では使えない装備です: ${equipment}`);
+        if (premium && !canPremium(rarity)) throw new Error(`${rarity} ではプレミアム演出を使えません`);
         this.options = next;
+        this.cast = { equipment, premium };
     }
 
     destroy() {

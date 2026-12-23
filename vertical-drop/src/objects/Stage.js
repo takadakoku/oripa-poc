@@ -1,5 +1,5 @@
-import { BANDS, FLOOR_Y, GOAL_GAP, SHAFT, SIGNS, SPIKE, START_X, START_Y, WIDTH } from '../config.js';
-import { bakeClouds, bakeRods, CLOUDS, drawSpike, INK, rodImage, stainSpike } from '../art.js';
+import { BANDS, SHAFT, SIGNS, SPIKE, START_X, START_Y, WIDTH } from '../config.js';
+import { bakeClouds, bakeRods, CLOUDS, drawSpike, rodImage, stainSpike } from '../art.js';
 import { HERO, TRAP, WALL } from './Ragdoll.js';
 
 const KNOT = 100; // 壁の形を決める点の間隔
@@ -15,29 +15,32 @@ const PLAIN = 'Helvetica, Arial, sans-serif';
 
 /** 縦長のステージ。形は最初にすべて決め、物理と描画はキャラクターの近くだけを動かす */
 export default class Stage {
-    constructor(scene) {
+    /** ledge: 立つ位置から、板の右端まで */
+    constructor(scene, ledge = 24) {
         this.scene = scene;
         this.chunks = [];
         this.rods = [];
         this.blocks = new Map(); // 番号 → 剛体。物理に入っているのは active の番号だけ
         this.active = new Set();
+        this.plates = []; // 壁の板の絵
+        this.warp = null; // 高さ y → 壁を外へずらす量。プレミアム演出の間だけ使う（絵だけを動かす）
+        this.warped = scene.add.graphics().setDepth(12);
         bakeRods(scene);
         bakeClouds(scene);
         this.edges = this.buildEdges();
         this.addBackdrop();
         for (const side of [-1, 1]) this.addWall(side);
-        this.addGoal();
-        this.addStart();
+        this.addStart(ledge);
     }
 
     // --- 形 -------------------------------------------------------------------
 
     buildEdges() {
-        const { top, bottom, gap: [wide, narrow] } = SHAFT;
+        const { top, narrow: knee, bottom, gap: [wide, narrow] } = SHAFT;
         const list = [];
-        for (let y = 0; y <= FLOOR_Y; y += KNOT) {
-            const t = Math.max(0, Math.min(1, (y - top) / (bottom - top)));
-            const half = (y > bottom ? GOAL_GAP : wide + (narrow - wide) * t) / 2;
+        for (let y = 0; y <= bottom; y += KNOT) {
+            const t = Math.max(0, Math.min(1, (y - top) / (knee - top)));
+            const half = (wide + (narrow - wide) * t) / 2;
             list.push({ y, l: CENTER - half, r: CENTER + half });
         }
         return list;
@@ -84,9 +87,9 @@ export default class Stage {
         rod.view.setTexture('rod_blood').setDisplaySize(displayWidth, displayHeight);
     }
 
-    /** 点が壁か床の中か */
+    /** 点が壁の中か */
     blocked(x, y) {
-        return y > FLOOR_Y || (y > 0 && (x < this.edgeAt(-1, y) || x > this.edgeAt(1, y)));
+        return y > 0 && (x < this.edgeAt(-1, y) || x > this.edgeAt(1, y));
     }
 
     centerAt(y) {
@@ -99,12 +102,12 @@ export default class Stage {
     addWall(side) {
         const { edges } = this;
         const point = (i) => ({ x: side < 0 ? edges[i].l : edges[i].r, y: edges[i].y });
-        const [first, last] = [SHAFT.top / KNOT, SHAFT.bottom / KNOT];
+        const [first, knee] = [SHAFT.top / KNOT, SHAFT.narrow / KNOT];
         for (let i = 0; i < edges.length - 1;) {
-            const limit = [first, last, last + 1].find((k) => k > i) ?? edges.length - 1;
+            const limit = [first, knee].find((k) => k > i) ?? edges.length - 1;
             const j = Math.min(i + PLATE, limit);
             const [a, b] = [point(i), point(j)];
-            const open = i < first || i >= last;
+            const open = i < first;
             i = j;
             this.solid([a, b, { x: b.x + side * 140, y: b.y }, { x: a.x + side * 140, y: a.y }], WALL, 'wall');
             if (open) continue;
@@ -112,7 +115,8 @@ export default class Stage {
             const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
             const aim = { x: -side * uy, y: side * ux }; // 通り道のほう
             const at = (along, out) => ({ x: a.x + ux * along + aim.x * out, y: a.y + uy * along + aim.y * out });
-            this.layer(a.y, b.y, 12).fillStyle(PLATE_COLOR).fillPoints([at(-1, 1), at(len + 1, 1), at(len + 1, -SPIKE.plate), at(-1, -SPIKE.plate)], true);
+            this.plates.push(this.layer(a.y, b.y, 12));
+            this.plates.at(-1).fillStyle(PLATE_COLOR).fillPoints([at(-1, 1), at(len + 1, 1), at(len + 1, -SPIKE.plate), at(-1, -SPIKE.plate)], true);
             const n = Math.round(len / SPIKE.step);
             const step = len / n;
             for (let k = 0; k < n; k++) this.spike(at(k * step, 0), at((k + 1) * step, 0), SPIKE.length, aim);
@@ -125,18 +129,29 @@ export default class Stage {
         const { add } = this.scene;
         const { top, bottom } = SHAFT;
         this.addSky(TOP, top, [[-60, 60, 1.1], [420, 330, 1.35], [90, 760, 1], [500, 1060, 1.15], [-420, 420, 1.4], [980, 720, 1.5]]);
-        this.addSky(bottom, FLOOR_Y, [[110, bottom + 190, 1], [480, bottom + 330, 1.2], [-420, bottom + 260, 1.4], [990, bottom + 200, 1.4]]);
         BANDS.forEach(([y, color], i) => {
             const end = BANDS[i + 1]?.[0] ?? bottom;
+            if (Array.isArray(color)) {
+                this.addMetal(y, end, color);
+                return;
+            }
             this.layer(y, end, 5).fillStyle(color).fillRect(-OUT, y, WIDTH + OUT * 2, end - y);
         });
-        // 縦穴の入口と出口にある、黒い地面
-        for (const [i, y] of [[top / KNOT, top - 4], [bottom / KNOT, bottom - 14]]) {
-            const g = this.layer(y, y + 18, 13).fillStyle(BLACK);
-            const { l, r } = this.edges[i];
-            g.fillRect(-OUT, y, OUT + l, 18).fillRect(r, y, OUT + WIDTH - r, 18);
-        }
+        // 縦穴の入口にある、黒い地面
+        const { l, r } = this.edges[top / KNOT];
+        this.mouth = this.layer(top - 4, top + 14, 13);
+        this.mouth.fillStyle(BLACK).fillRect(-OUT, top - 4, OUT + l, 18).fillRect(r, top - 4, OUT + WIDTH - r, 18);
         for (const [y, value] of SIGNS) add.text(this.centerAt(y), y, value, { fontFamily: PLAIN, fontSize: '25px', color: '#000000', resolution: 2 }).setOrigin(0.5).setDepth(8);
+    }
+
+    /** 金属のような濃淡。色を順に、なめらかにつないで繰り返す */
+    addMetal(top, bottom, colors) {
+        const size = 130;
+        for (let y = top, i = 0; y < bottom; y += size, i++) {
+            const [a, b] = [colors[i % colors.length], colors[(i + 1) % colors.length]];
+            const h = Math.min(size, bottom - y);
+            this.layer(y, y + h, 5).fillGradientStyle(a, a, b, b, 1).fillRect(-OUT, y, WIDTH + OUT * 2, h);
+        }
     }
 
     addSky(top, bottom, clouds) {
@@ -160,32 +175,11 @@ export default class Stage {
         return body;
     }
 
-    // --- 上と下 ----------------------------------------------------------------
-
-    addGoal() {
-        const { matter, add } = this.scene;
-        matter.add.rectangle(CENTER, FLOOR_Y + 100, WIDTH + 400, 200, { ...this.options(WALL), friction: 0.7, label: 'floor' });
-        // なだらかな緑の丘と、平らな芝生
-        const hills = this.layer(FLOOR_Y - 330, FLOOR_Y, 3);
-        for (const [x, w, h, color] of [[-700, 900, 330, 0x5fa83a], [60, 620, 250, 0x6cb844], [560, 760, 330, 0x5fa83a], [1300, 900, 280, 0x6cb844]]) hills.fillStyle(color).fillEllipse(x, FLOOR_Y, w, h * 2, 48);
-        const g = this.layer(FLOOR_Y - 330, FLOOR_Y + 900, 14);
-        g.fillStyle(0x3f8f22).fillRect(-OUT, FLOOR_Y, WIDTH + OUT * 2, 900);
-        g.fillStyle(0x58b52f).fillRect(-OUT, FLOOR_Y, WIDTH + OUT * 2, 14);
-        // 市松模様の横断幕
-        const [l, r, y] = [this.edgeAt(-1, FLOOR_Y - 250), this.edgeAt(1, FLOOR_Y - 250), FLOOR_Y - 270];
-        for (const x of [l - 8, r]) g.fillStyle(PLATE_COLOR).fillRect(x, y - 14, 8, FLOOR_Y - y + 14);
-        const n = 18;
-        const size = (r - l) / n;
-        for (let row = 0; row < 3; row++) for (let i = 0; i < n; i++) {
-            const sag = (k) => Math.sin((k / n) * Math.PI) * 22;
-            g.fillStyle((i + row) % 2 ? 0xf6f1e4 : INK).fillPoints([[i, row], [i + 1, row], [i + 1, row + 1], [i, row + 1]].map(([a, b]) => ({ x: l + a * size, y: y + b * size + sag(a) })), true);
-        }
-        add.text(CENTER, y + 128, 'GOAL', { fontFamily: '"Comic Sans MS", "Chalkboard SE", "Arial Black", sans-serif', fontSize: '64px', fontStyle: 'bold', color: '#c93a2e', stroke: '#26211d', strokeThickness: 7, padding: { x: 8, y: 8 }, resolution: 2 }).setOrigin(0.5).setAngle(-3).setDepth(14);
-    }
+    // --- スタート ----------------------------------------------------------------
 
     /** 画面左の、空中に浮いた黒い板 */
-    addStart() {
-        const [l, r] = [START_X - 120, START_X + 24];
+    addStart(ledge) {
+        const [l, r] = [START_X - 120, START_X + ledge];
         this.plank = this.scene.matter.add.rectangle((l + r) / 2, START_Y + 8, r - l, 16, { ...this.options(WALL), friction: 0.9 });
         this.layer(START_Y, START_Y + 16, 15).fillStyle(BLACK).fillRect(l, START_Y, r - l, 16);
     }
@@ -233,5 +227,35 @@ export default class Stage {
 
     render(top, bottom) {
         for (const c of this.chunks) c.g.setVisible(c.bottom > top - 60 && c.top < bottom + 60);
+        if (this.warp) this.renderWarped(top - 60, bottom + 60);
+    }
+
+    /** 壁をずらした形で描く。板は見えている範囲を描き直し、トゲは絵を横へ動かす */
+    renderWarped(top, bottom) {
+        const g = this.warped.clear();
+        for (const p of [...this.plates, this.mouth]) p.setVisible(false);
+        for (const rod of this.rods) {
+            if (rod.b.y < top || rod.a.y > bottom) continue;
+            const side = Math.sign(rod.a.x - CENTER);
+            const y = (rod.a.y + rod.b.y) / 2;
+            rod.view.x = (rod.a.x + rod.b.x) / 2 + side * this.warp(y);
+        }
+        const from = Math.max(SHAFT.top, top);
+        if (bottom <= from) return;
+        for (const side of [-1, 1]) {
+            const inner = [];
+            for (let y = from; y < bottom + 40; y += 40) inner.push({ x: this.edgeAt(side, y) + side * this.warp(y), y });
+            g.fillStyle(PLATE_COLOR).fillPoints([...inner, ...inner.map(({ x, y }) => ({ x: x + side * SPIKE.plate, y })).reverse()], true);
+            if (top > SHAFT.top + 20) continue;
+            const x = this.edgeAt(side, SHAFT.top) + side * this.warp(SHAFT.top);
+            g.fillStyle(BLACK).fillRect(side < 0 ? -OUT : x, SHAFT.top - 4, side < 0 ? x + OUT : OUT + WIDTH - x, 18);
+        }
+    }
+
+    /** 通常の形に戻す */
+    unwarp() {
+        this.warp = null;
+        this.warped.clear();
+        for (const rod of this.rods) rod.view.x = (rod.a.x + rod.b.x) / 2;
     }
 }

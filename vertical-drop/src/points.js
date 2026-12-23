@@ -1,11 +1,10 @@
-import { BANDS, POINTS } from './config.js';
+import { POINTS } from './config.js';
 
-/** その深さまで落ちたときのポイントの合計。深い色の帯ほど、1 回の増え方が大きい。ゴールのボーナスは含まない */
+/** その深さまで落ちたときのポイントの合計。深いほど、1 回の増え方が大きい */
 export function pointsAt(y) {
     let total = 0;
     for (let mark = POINTS.from; mark <= y; mark += POINTS.every) {
-        const band = BANDS.filter(([top]) => top <= mark).length - 1;
-        total += POINTS.gains[Math.max(0, band)];
+        total += POINTS.gains.findLast(([top]) => top <= mark)[1];
     }
     return total;
 }

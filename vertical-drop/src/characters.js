@@ -5,3 +5,5 @@ const files = import.meta.glob('./assets/characters/*/*.png', { eager: true, que
 export const IMAGES = Object.fromEntries(Object.entries(files).map(([path, url]) => [path.slice('./assets/characters/'.length, -4), url]));
 export const CHARACTERS = [...new Set(Object.keys(IMAGES).map((key) => key.split('/')[0]))];
 export const ART_RES = 5;
+/** 肌の色。パンツ一丁のときの体に使う */
+export const SKINS = { mustache: '#f3c79c', beard: '#eab48c', visor: '#f7cfae', beanie: '#b9805a' };

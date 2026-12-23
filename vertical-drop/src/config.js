@@ -2,24 +2,43 @@
 export const WIDTH = 540;
 export const MIN_VIEW_HEIGHT = 760; // 縦に最低限見せる範囲
 
-/** まっすぐな縦穴。top から bottom へ、左右の壁の間隔が gap[0] から gap[1] まで一定の割合で狭くなる */
-export const SHAFT = { top: 1300, bottom: 8900, gap: [500, 214] };
-export const GOAL_GAP = 460;
-/** 背景のベタ塗り。[始まる深さ, 色]。次の色との境目は水平線 */
+/**
+ * まっすぐな縦穴。top から narrow へ、左右の壁の間隔が gap[0] から gap[1] まで一定の割合で狭くなり、その先は同じ幅で続く。
+ * 必ず途中で終わるので、底はない。bottom は用意しておく長さで、いちばん深い終わり（UR）の下が画面に見えない深さにすること
+ */
+export const SHAFT = { top: 1300, narrow: 8900, bottom: 11300, gap: [500, 214] };
+/**
+ * 背景の色。[始まる深さ, 色]。パチスロの期待度と同じく、白 → 青 → 黄 → 緑 → 赤 → 金 の順に上がる。色との境目は水平線。
+ * 黄以外の境目は、画面左上のレアリティが上がる深さ（rarity.js の rankAt）に合わせてある。色を 2 つ以上並べると、金属のような濃淡になる
+ */
 export const BANDS = [
-    [1300, 0xe60000], [1800, 0xa6f512], [2700, 0x35e01e], [3500, 0x6a00e6], [4300, 0x14c4f0],
-    [5200, 0xffe100], [6100, 0xff48c4], [7000, 0xff8a00], [7700, 0x2f5bff], [8350, 0xf2f2f2],
+    [1300, 0xf4f4f4], [2600, 0x2470ff], [3550, 0xffe600], [4500, 0x1fc437], [6500, 0xff4038],
+    [8600, [0xc98a00, 0xffd21f, 0xfff3a6, 0xffd21f]],
 ];
 /** 背景に置く文字。[深さ, 文字] */
-export const SIGNS = [[620, 'Good luck!'], [2250, 'Ouch!'], [3950, 'Mind the spikes'], [5700, 'Still falling...'], [7350, 'Hello?'], [8620, 'Almost!']];
-export const FLOOR_Y = 9700;
+export const SIGNS = [[620, 'Good luck!'], [2250, 'Ouch!'], [3950, 'Mind the spikes'], [5700, 'Still falling...'], [7350, 'Hello?'], [8620, 'No way out']];
 /** 落ちるほど増えるポイント。見せるだけの数字で、当選結果とは関係ない */
 export const POINTS = {
     unit: 'pt',
     from: 500, // 増え始める深さ
     every: 250, // この距離を落ちるごとに増える
-    gains: [100, 200, 300, 500, 800, 1000, 1500, 2000, 3000, 5000], // 1 回に増える量。BANDS の色ごと
-    goal: 10000, // ゴールのボーナス
+    // 1 回に増える量。[始まる深さ, 量]
+    gains: [[0, 100], [1800, 200], [2700, 300], [3500, 500], [4300, 800], [5200, 1000], [6100, 1500], [7000, 2000], [7700, 3000], [8350, 5000]],
+};
+/** 拾うと、それまでのポイントの合計が倍になるアイテム */
+export const ITEMS = {
+    from: 1600, // 最初の候補の深さ
+    every: 1450, // 次の候補までの距離
+    chance: 0.6, // それぞれの候補に、実際に出る割合
+    jitter: 130, // 深さのばらつき
+    // 倍率の種類。weight は出やすさの比、size は半径。後ろのものほど派手に演出する
+    kinds: [
+        { times: 2, weight: 60, size: 29, color: 0xf0a010, rim: 0xffffff },
+        { times: 5, weight: 30, size: 35, color: 0xe8283a, rim: 0xffd83a },
+        { times: 10, weight: 10, size: 42, color: 0x8a2be2, rim: 0xffe14a },
+    ],
+    pull: 135, // この距離まで近づくと、体に吸い寄せられる
+    touch: 48, // この距離で拾う
 };
 export const START_Y = 330; // 最初に立っている、画面左の板の高さ
 export const START_X = 62; // 立つ位置
@@ -59,7 +78,6 @@ export const HANG = {
     depth: 0.5, // トゲの根元から見て、体が刺さる位置（0〜1）
     struggle: 1300, // もがく時間(ms)
     reveal: 2300, // 刺さってからカード公開まで(ms)
-    goal: 1600, // ゴールに着いてからカード公開まで(ms)
 };
 
 /** 体の上・下この範囲だけ、壁とトゲを物理計算する。縦長の画面に見えている範囲より広くすること */

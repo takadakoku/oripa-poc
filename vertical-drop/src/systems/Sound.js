@@ -102,12 +102,25 @@ export default class Sound {
         this.tone('square', f, f, 0.06, 0.07);
         this.tone('square', f * 1.335, f * 1.33, 0.22, 0.07, 0.06);
     }
+    /** 倍率アイテム。level は ITEMS.kinds の番号 */
+    boost(level) {
+        this.hiss(900, 5000, 0.25, 0.25);
+        this.notes([[784, 1047, 1319], [784, 988, 1175, 1568, 1976], [784, 988, 1175, 1568, 1976, 2349, 3136]][Math.min(2, level)], 0.055, 0.13);
+    }
+    /** 金属がぶつかる音。power が大きいほど重い */
+    clang(power) {
+        for (const f of [523, 1187, 1860, 2730]) this.tone('triangle', f / (0.7 + power * 0.5), f / (0.75 + power * 0.5), 0.16 + power * 0.25, 0.2);
+        this.hiss(5200, 1800, 0.1, 0.4 * power);
+        if (power > 1) this.tone('sine', 120, 40, 0.35, 0.7);
+    }
+    crack() { this.hiss(1900, 500, 0.09, 0.7, 0, 3); this.tone('square', 240, 90, 0.07, 0.2); }
+    chute() { this.hiss(260, 1500, 0.22, 0.7); this.tone('sine', 150, 60, 0.2, 0.6, 0.18); this.hiss(900, 400, 0.25, 0.4, 0.2); }
+    rip() { this.hiss(1200, 4200, 0.25, 0.6, 0, 2); }
+    blast() { this.tone('sine', 220, 45, 0.3, 0.8); this.voice(420, 900, 0.7, 0.6); this.tone('triangle', 300, 1500, 0.7, 0.18, 0.05); }
+    rainbow() { this.notes([523, 659, 784, 1047, 1319, 1568, 2093], 0.08, 0.13); }
     up(rank) { this.notes([440 + rank * 90, 660 + rank * 135], 0.08, 0.13); }
-    goal() { this.notes([523, 523, 523, 698, 880, 1047], 0.13, 0.16, 0.45); }
     card(rank) {
         this.hiss(400, 3200, 0.3, 0.35);
         this.notes(rank < 2 ? [392, 523] : rank < 4 ? [523, 659, 784, 1047] : [523, 659, 784, 1047, 1319, 1568], 0.09, 0.15, 0.3);
     }
-
-    land() { this.tone('sine', 110, 32, 0.4, 0.7); this.hiss(700, 120, 0.35, 0.55); this.hiss(1800, 300, 0.2, 0.3, 0.05); }
 }
