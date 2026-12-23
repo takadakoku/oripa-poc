@@ -13,6 +13,14 @@ export const BANDS = [
 /** 背景に置く文字。[深さ, 文字] */
 export const SIGNS = [[620, 'Good luck!'], [2250, 'Ouch!'], [3950, 'Mind the spikes'], [5700, 'Still falling...'], [7350, 'Hello?'], [8620, 'Almost!']];
 export const FLOOR_Y = 9700;
+/** 落ちるほど増えるポイント。見せるだけの数字で、当選結果とは関係ない */
+export const POINTS = {
+    unit: 'pt',
+    from: 500, // 増え始める深さ
+    every: 250, // この距離を落ちるごとに増える
+    gains: [100, 200, 300, 500, 800, 1000, 1500, 2000, 3000, 5000], // 1 回に増える量。BANDS の色ごと
+    goal: 10000, // ゴールのボーナス
+};
 export const START_Y = 330; // 最初に立っている、画面左の板の高さ
 export const START_X = 62; // 立つ位置
 export const AIR_DRAG = 0.008; // 空気抵抗
@@ -35,6 +43,15 @@ export const PHYSICS = {
     limpTime: 700, // 当たってから、手足をばたつかせ始めるまで(ms)
     stuckTime: 380, // これだけ止まっていたら、引っかかりを外す(ms)
     slipTime: 420, // 外すとき、トゲをすり抜けさせる時間(ms)
+};
+
+/** 落下中、下からの風が腕に与える力。落ちる速さに比例する */
+export const WIND = {
+    lift: 0.12, // 腕を上へ持ち上げる強さ
+    limp: 0.5, // トゲに当たって力が抜けている間の、lift の割合
+    flutter: 0.07, // 風でばたつく大きさ
+    // 風に流された腕の向き（ラジアン。-π が真上、それより大きいと前、小さいと後ろ）
+    arms: { upperArmL: -3.5, foreArmL: -3.7, upperArmR: -2.45, foreArmR: -2.95 },
 };
 
 /** 刺さって終わるとき */

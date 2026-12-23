@@ -42,17 +42,20 @@ drop.destroy();
 |---|---|
 | `src/config.js` | 縦穴の長さと狭まり方（`SHAFT`）、背景の色（`BANDS`）と文字（`SIGNS`）、トゲ、落下速度、弾かれ方 |
 | `src/rarity.js` | レアリティ別の、トゲに触れ始める深さ（`touch`）と終わる深さ（`end`）、外れる回数、カード公開の色 |
+| `src/points.js` | 深さからポイントの合計を計算 |
 | `src/jump.js` | 跳ぶ勢いと、トゲに触れるまでの軌道の計算 |
 | `src/objects/Stage.js` | 壁の板、トゲ、背景、ゴール |
 | `src/objects/Ragdoll.js` | 体のつながり、関節の可動域、当たったときの動き |
 | `src/scenes/GameScene.js` | 進行、カメラ、衝突判定、終わり方 |
-| `src/scenes/UIScene.js` | 画面上部の表示、カード公開 |
+| `src/scenes/UIScene.js` | 画面上部の表示、ポイントの演出、カード公開 |
 | `src/effects/Gore.js` | 飛沫、切り口、骨・内臓、土煙 |
 | `src/systems/Sound.js` | 効果音の合成 |
 | `src/art.js` | トゲと雲の絵 |
 | `src/assets/characters/` | 人物の絵（パーツごとの画像） |
 
 - 全員が画面左の同じ板から跳びます。跳ぶ高さ・触れる壁・斜め具合の候補は `src/rarity.js` の `jumps`、触れ始める深さは `touch`。軌道はそこから `src/jump.js` が逆算します。
+- 落ちるほどポイントが増えます。間隔・1 回の量・単位・ゴールのボーナスは `POINTS`（`src/config.js`）。見せるだけの数字で、当選結果には影響せず、サイト側にも渡しません。
+- 落下中の腕は、下からの風で持ち上がってばたつきます。強さと向きは `WIND`（`src/config.js`）。
 - 体の外れやすさは `BREAK`、骨と内臓の有無は `GORE.organs`（`src/config.js`）。
 - 音は、最初に画面をタップするまで鳴りません（ブラウザの制限）。M キーで消音します。
 - 壁とトゲは、体の近く（`ACTIVE`）だけを物理計算します。

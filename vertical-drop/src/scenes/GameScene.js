@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { ACTIVE, BREAK, CROUCH, FLOOR_Y, HANG, HOLD, MIN_VIEW_HEIGHT, PHYSICS, SPIKE, START_X, START_Y, WIDTH } from '../config.js';
+import { ACTIVE, BREAK, CROUCH, FLOOR_Y, HANG, HOLD, MIN_VIEW_HEIGHT, PHYSICS, POINTS, SPIKE, START_X, START_Y, WIDTH } from '../config.js';
 import { IMAGES } from '../characters.js';
 import Gore from '../effects/Gore.js';
 import { END_WINDOW } from '../rarity.js';
 import { planJump } from '../jump.js';
+import { pointsAt } from '../points.js';
 import Random from '../random.js';
 import Ragdoll, { FEET } from '../objects/Ragdoll.js';
 import Stage from '../objects/Stage.js';
@@ -40,6 +41,7 @@ export default class GameScene extends Phaser.Scene {
         this.clock = 0;
         this.rest = 0;
         this.hits = 0;
+        this.points = 0;
         this.drift = 0; // 跳ね返った後の、横の速さ
         this.slips = 0; // 引っかかりを外した回数
         this.stuck = { y: 0, time: 0 };
@@ -91,6 +93,7 @@ export default class GameScene extends Phaser.Scene {
         this.tearWait -= PHYSICS.step;
         if (this.phase === 'fall') {
             this.glide();
+            this.points = Math.max(this.points, pointsAt(hero.y)); // 跳ね上がっても減らさない
             if (hero.falling) this.freeStuck();
             this.approachEnd();
         } else if (this.ended && !this.revealed && this.clock > this.endedAt + (this.phase === 'hang' ? HANG.reveal : HANG.goal)) {
@@ -239,6 +242,7 @@ export default class GameScene extends Phaser.Scene {
 
     land() {
         this.phase = 'landed';
+        this.points = pointsAt(FLOOR_Y) + POINTS.goal;
         this.endedAt = this.clock;
         const { hero, gore } = this;
         hero.setFace('dead', 900);

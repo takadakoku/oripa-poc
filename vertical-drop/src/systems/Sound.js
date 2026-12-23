@@ -96,6 +96,12 @@ export default class Sound {
         });
     }
 
+    /** level 0〜1。深いほど高い音 */
+    coin(level) {
+        const f = 880 * 2 ** level;
+        this.tone('square', f, f, 0.06, 0.07);
+        this.tone('square', f * 1.335, f * 1.33, 0.22, 0.07, 0.06);
+    }
     up(rank) { this.notes([440 + rank * 90, 660 + rank * 135], 0.08, 0.13); }
     goal() { this.notes([523, 523, 523, 698, 880, 1047], 0.13, 0.16, 0.45); }
     card(rank) {

@@ -1,5 +1,5 @@
 import { ART_RES } from '../characters.js';
-import { AIR_DRAG, BREAK, CROUCH_DEPTH, FLOOR_Y, PHYSICS } from '../config.js';
+import { AIR_DRAG, BREAK, CROUCH_DEPTH, FLOOR_Y, PHYSICS, WIND } from '../config.js';
 
 export const HERO = 0x0002;
 export const WALL = 0x0004;
@@ -39,8 +39,8 @@ const PARTS = [
 const JOINTS = [
     ['torso', 'head', 0, -14, -0.4, 0.4],
     ['torso', 'pelvis', 0, 11, -0.12, 0.12],
-    ['torso', 'upperArmL', -0.5, -9, -2.9, 1.1],
-    ['torso', 'upperArmR', -0.5, -9, -2.9, 1.1],
+    ['torso', 'upperArmL', -0.5, -9, -3.6, 1.1],
+    ['torso', 'upperArmR', -0.5, -9, -3.6, 1.1],
     ['upperArmL', 'foreArmL', -0.5, 10, -2.6, 0],
     ['upperArmR', 'foreArmR', -0.5, 10, -2.6, 0],
     ['pelvis', 'thighL', 0, 20, -2.4, 0.3],
@@ -154,6 +154,7 @@ export default class Ragdoll {
         if (this.faceTime > 0 && (this.faceTime -= dt) <= 0) this.setFace(resting ? 'dead' : 'scream');
         this.joints.forEach((j) => this.limit(j));
         if (this.falling && !resting && !this.limp) this.flail();
+        if (this.falling && !this.hook) this.blow();
     }
 
     /** 可動域を超えた関節を押し戻す */
@@ -170,10 +171,27 @@ export default class Ragdoll {
     /** 落ちながら手足をばたつかせ、少しずつ頭を上に戻す */
     flail() {
         const t = this.time / 1000;
-        ['upperArmL', 'upperArmR', 'thighL', 'thighR'].forEach((n, i) => this.twist(n, Math.sin(t * (i < 2 ? 17 : 11) + i * 2.1) * (i < 2 ? 0.085 : 0.05)));
+        ['upperArmL', 'upperArmR', 'thighL', 'thighR'].forEach((n, i) => (i > 1 || this.hook) && this.twist(n, Math.sin(t * (i < 2 ? 17 : 11) + i * 2.1) * (i < 2 ? 0.085 : 0.05)));
         const { body } = this.parts.torso;
         const lean = Math.atan2(Math.sin(body.angle), Math.cos(body.angle));
         this.twist('torso', -lean * 0.006 - body.angularVelocity * 0.04);
+    }
+
+    /** 下からの風で腕を持ち上げ、先のほうほど細かくばたつかせる。力が抜けていても風は受ける */
+    blow() {
+        const { body: torso } = this.parts.torso;
+        const rate = clamp(torso.velocity.y / PHYSICS.maxFall, 0, 1);
+        const lift = WIND.lift * rate * (this.limp ? WIND.limp : 1);
+        const turns = Math.round(torso.angle / (Math.PI * 2)) * Math.PI * 2; // 体が何回転していても、上は画面の上
+        const t = this.time / 1000;
+        Object.entries(WIND.arms).forEach(([name, angle], i) => {
+            const joint = this.joints.find((j) => j.child === this.parts[name]);
+            if (!joint) return;
+            const { a, b, min, max } = joint;
+            const gap = clamp(turns + angle, a.angle + min, a.angle + max) - b.angle;
+            const shake = (Math.sin(t * 31 + i * 1.9) + Math.sin(t * 47 + i * 4.3) * 0.6) * (name.startsWith('fore') ? 1 : 0.45);
+            this.twist(name, clamp(gap, -1.5, 1.5) * lift - b.angularVelocity * 0.12 * rate + shake * WIND.flutter * rate);
+        });
     }
 
     twist(name, w) {
