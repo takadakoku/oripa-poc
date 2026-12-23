@@ -73,7 +73,7 @@ export default class Sound {
         lfo.stop(this.t + delay + time);
     }
 
-    jump() { this.tone('square', 190, 520, 0.16, 0.16); this.hiss(500, 1500, 0.12, 0.25); }
+    leave() { this.hiss(900, 260, 0.2, 0.3); }
     fall() { this.voice(520, 250, 1.3, 0.55); }
     hit(power) {
         this.tone('sine', 190, 55, 0.13, 0.6 * power);

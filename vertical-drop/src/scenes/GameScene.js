@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ACTIVE, BREAK, CROUCH, HANG, HOLD, MIN_VIEW_HEIGHT, PHYSICS, SPIKE, START_X, START_Y, WIDTH } from '../config.js';
+import { ACTIVE, BREAK, HANG, MIN_VIEW_HEIGHT, PHYSICS, SPIKE, START_X, START_Y, STEP_OFF, WIDTH } from '../config.js';
 import { IMAGES } from '../characters.js';
 import Gore from '../effects/Gore.js';
 import Sparks from '../effects/Sparks.js';
@@ -7,7 +7,7 @@ import { buildBody, SIZE } from '../body.js';
 import { EQUIPMENT } from '../equipment.js';
 import Premium from '../objects/Premium.js';
 import { END_WINDOW } from '../rarity.js';
-import { planJump } from '../jump.js';
+import { planDrop } from '../jump.js';
 import { pointsAt } from '../points.js';
 import Random from '../random.js';
 import Items from '../objects/Items.js';
@@ -38,8 +38,8 @@ export default class GameScene extends Phaser.Scene {
         this.targets = this.planHits();
         const feet = buildBody(run.equipment).foot * SIZE;
         const hold = run.premium ? Premium.length / PHYSICS.step + 40 : 0;
-        this.plan = planJump(jump, this.targets ? this.targets[0] : touch + jitter, feet, this.spec, hold);
-        this.stage = new Stage(this, Math.max(24, this.spec.width[1] + 6));
+        this.plan = planDrop(jump, this.targets ? this.targets[0] : touch + jitter, feet, this.spec, hold);
+        this.stage = new Stage(this, this.spec.ledge ?? STEP_OFF.ledge);
         this.items = new Items(this, this.stage, run.seed);
         this.hero = new Ragdoll(this, START_X, START_Y - feet, rnd, run.character, run.equipment);
         this.hero.time = rnd.between(0, 4000); // 手足の振り始めを毎回変える
@@ -104,8 +104,12 @@ export default class GameScene extends Phaser.Scene {
         const { hero, stage } = this;
         this.clock += PHYSICS.step;
         if (this.phase === 'wait') {
-            if (this.clock > HOLD) this.jump();
-            else hero.crouch(Math.max(0, 1 - (HOLD - this.clock) / CROUCH));
+            // 止まった状態から、板を離れる速さになるまで加速する
+            const reach = this.spec.reach ?? STEP_OFF.reach;
+            const time = Math.max(STEP_OFF.time / PHYSICS.step, (2 * reach) / this.plan.speed);
+            const k = Math.max(0, (this.clock - STEP_OFF.hold) / PHYSICS.step / time);
+            if (k > 1) this.leave();
+            else hero.stepOff(k, reach * k ** ((this.plan.speed * time) / reach), this.plan.speed * k);
         }
         stage.activate(hero.y - ACTIVE[0], hero.y + ACTIVE[1]);
         hero.discard(hero.y - ACTIVE[0] + 50, hero.y + ACTIVE[1] - 50);
@@ -147,12 +151,12 @@ export default class GameScene extends Phaser.Scene {
         this.scene.get('UIScene').boost(item);
     }
 
-    jump() {
+    leave() {
         this.phase = 'fall';
-        this.air = 0; // 跳んでからの step 数
+        this.air = 0; // 板を離れてからの step 数
         this.stage.leaveStart();
-        this.hero.jump(this.plan.at(1) - this.plan.at(0), -this.plan.lift);
-        this.sfx.play('jump');
+        this.hero.letGo(this.plan.speed);
+        this.sfx.play('leave');
         if (this.premium) this.sfx.play('rainbow');
     }
 
@@ -164,7 +168,7 @@ export default class GameScene extends Phaser.Scene {
             if (velocity.y > 2) {
                 hero.panic();
                 this.sfx.play('fall');
-            } else hero.leap(this.air);
+            }
         }
         const due = this.targets ? this.targets[this.hits] + 60 : this.hits ? Infinity : plan.depth + 150;
         if (hero.y > due) {

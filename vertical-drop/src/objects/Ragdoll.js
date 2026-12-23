@@ -1,6 +1,6 @@
 import { ART_RES } from '../characters.js';
 import { artOf, buildBody, CANOPY, JOINTS, ORIGIN, PARTS, PLATES, SIZE } from '../body.js';
-import { AIR_DRAG, BREAK, CROUCH_DEPTH, PHYSICS, WIND } from '../config.js';
+import { AIR_DRAG, BREAK, PHYSICS, WIND } from '../config.js';
 import { chuteSpeed, EQUIPMENT } from '../equipment.js';
 import { bakeGear, GEAR_ORIGIN } from '../gearArt.js';
 import { drawRopes, gearOrigin } from './figure.js';
@@ -72,7 +72,7 @@ export default class Ragdoll {
             const { body } = this.parts[n];
             return this.pin(body, turn({ x: px, y: py }, body.angle));
         });
-        this.pinY = this.pins.map((p) => p.pointA.y);
+        this.pinX = this.pins.map((p) => p.pointA.x);
     }
 
     pin(body, at) {
@@ -225,24 +225,21 @@ export default class Ragdoll {
         }
     }
 
-    /** 跳ぶ前に、足を板に着けたまま腰を落とし、腕を後ろへ引く。k は 0〜1 */
-    crouch(k) {
-        const ride = this.joints.some((j) => j.child.gear); // 乗り物の上では、軽く沈むだけ
-        this.pins.forEach((p, i) => (p.pointA.y = this.pinY[i] + k * CROUCH_DEPTH * (ride ? 0.2 : 1)));
-        if (k && !ride) this.pose({ thighL: -0.72 * k, thighR: -0.66 * k, shinL: 0.7 * k, shinR: 0.64 * k, upperArmL: 0.9 * k, upperArmR: 0.8 * k, foreArmL: 0.5 * k, foreArmR: 0.4 * k });
+    /** 板の端から踏み出す。x は前へ進んだ距離、k は進み具合(0〜1)。片足を宙へ出し、体を前へ預ける。乗り物は転がって進む */
+    stepOff(k, x, speed) {
+        const ride = this.parts.frame;
+        this.pins.forEach((p, i) => (p.pointA.x = this.pinX[i] + x + (ride || i ? 0 : 7 * k)));
+        if (!ride) {
+            const legs = this.parts.stiltTopL ? 0.45 : 1; // 竹馬は脚が長いので、小さく踏み出す
+            this.pose({ thighR: -0.95 * k * legs, shinR: -0.25 * k * legs, thighL: 0.22 * k * legs, shinL: 0.3 * k * legs, upperArmL: 0.7 * k, upperArmR: -0.9 * k, foreArmL: 0.3 * k, foreArmR: -1.3 * k });
+        } else for (const p of this.list) if (p.name.startsWith('wheel')) this.Body.setAngularVelocity(p.body, speed / p.half[0]);
     }
 
-    jump(vx, vy) {
+    /** 板を離れる。上への勢いは付けない */
+    letGo(vx) {
         this.pins.forEach((p) => this.scene.matter.world.removeConstraint(p));
         this.pins = [];
-        for (const { body } of this.list) this.Body.setVelocity(body, { x: vx, y: vy });
-    }
-
-    /** 跳んでいる間の姿勢。はじめは体を伸ばし、その後は脚を前後に開く。腕は振り上げたまま */
-    leap(step) {
-        const legs = step < 9 ? { thighL: 0.1, thighR: 0.05, shinL: 0.25, shinR: 0.15 } : { thighL: 0.35, thighR: -0.95, shinL: 0.95, shinR: -0.1 };
-        if (this.held('foreArmL')) return;
-        this.pose({ torso: 0.08, upperArmL: -2.3, upperArmR: -2.6, foreArmL: -2.7, foreArmR: -2.9, ...legs }, 0.2);
+        for (const { body } of this.list) this.Body.setVelocity(body, { x: vx, y: 0 });
     }
 
     /** 落ち始めた。ここから手足をばたつかせる */

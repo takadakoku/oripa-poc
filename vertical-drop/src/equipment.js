@@ -7,14 +7,15 @@ import { ORDER } from './rarity.js';
  * fallSpeedMultiplier  落下速度の倍率
  * maxSpikeHits         耐えられる接触の回数。超えた接触でゲームオーバー。null なら回数の制限なし（通常の判定）
  * armorEnabled         耐えるたびに armorBreaks の順で装甲が外れる
- * width                体の中心から左端・右端までのおよその幅(px)。跳ぶ軌道の計算に使う
+ * width                体の中心から左端・右端までのおよその幅(px)。落ちる軌道の計算に使う
+ * ledge, reach         立つ位置から板の端までと、そこから踏み出す（転がり出る）距離。省略すると config.js の STEP_OFF
  * approach             この step 数だけ手前まで、縦穴の真ん中を落ちる（省略すると、はじめから壁に沿う）
  * odds                 装備を指定しないときの出やすさの比。ORDER（N / R / SR / SSR / UR）の順。0 はその組み合わせを使わない
  */
 export const EQUIPMENT = {
     none: { name: '装備なし', fallSpeedMultiplier: 1, maxSpikeHits: null, armorEnabled: false, width: [19, 32], odds: [30, 25, 20, 15, 10] },
-    bicycle: { name: '自転車', fallSpeedMultiplier: 1, maxSpikeHits: null, armorEnabled: false, width: [36, 74], odds: [16, 17, 16, 15, 14] },
-    wheelchair: { name: '車椅子', fallSpeedMultiplier: 1, maxSpikeHits: null, armorEnabled: false, width: [30, 50], odds: [16, 17, 16, 15, 14] },
+    bicycle: { name: '自転車', fallSpeedMultiplier: 1, maxSpikeHits: null, armorEnabled: false, width: [36, 74], ledge: 60, reach: 73, odds: [16, 17, 16, 15, 14] },
+    wheelchair: { name: '車椅子', fallSpeedMultiplier: 1, maxSpikeHits: null, armorEnabled: false, width: [30, 50], ledge: 46, reach: 58, odds: [16, 17, 16, 15, 14] },
     full_armor: {
         name: 'フルプレートアーマー', fallSpeedMultiplier: 1, maxSpikeHits: 2, armorEnabled: true, width: [22, 34],
         odds: [0, 8, 15, 22, 28], // N は落ちる距離が短く、3 回当たる間がない
@@ -26,7 +27,7 @@ export const EQUIPMENT = {
         hitInterval: 470, // 接触から次の接触までの落下距離(px)
     },
     underwear: { name: 'パンツ一丁', fallSpeedMultiplier: 1, maxSpikeHits: 0, armorEnabled: false, width: [19, 32], odds: [18, 14, 12, 10, 8] },
-    stilts: { name: '竹馬', fallSpeedMultiplier: 1, maxSpikeHits: null, armorEnabled: false, width: [22, 34], odds: [15, 14, 13, 13, 12] },
+    stilts: { name: '竹馬', fallSpeedMultiplier: 1, maxSpikeHits: null, armorEnabled: false, width: [22, 34], ledge: 14, reach: 14, odds: [15, 14, 13, 13, 12] },
     parachute: {
         name: 'パラシュート', fallSpeedMultiplier: 0.75, maxSpikeHits: null, armorEnabled: false, width: [22, 32], odds: [5, 5, 8, 10, 14],
         openDelay: 500, // 落ち始めてから開くまで(ms)

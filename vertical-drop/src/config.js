@@ -83,9 +83,14 @@ export const HANG = {
 /** 体の上・下この範囲だけ、壁とトゲを物理計算する。縦長の画面に見えている範囲より広くすること */
 export const ACTIVE = [1000, 1300];
 
-export const HOLD = 1100; // 跳ぶまで(ms)
-export const CROUCH = 320; // そのうち、しゃがんで力をためる時間(ms)
-export const CROUCH_DEPTH = 19; // しゃがんで腰が下がる量
+/** 板の端から踏み出して、そのまま落ちる。上へは跳ばない */
+export const STEP_OFF = {
+    hold: 750, // 踏み出し始めるまで(ms)
+    time: 330, // 踏み出すのにかける、最短の時間(ms)。乗り物は端まで転がる分だけ長くなる
+    speed: [2.6, 5], // 板を離れるときの、横の速さの範囲(px/step)
+    ledge: 10, // 立つ位置から板の端まで。乗り物などは equipment.js の ledge
+    reach: 14, // 踏み出して、体が前へ出る距離。乗り物などは equipment.js の reach
+};
 
 /** 体の分離。hits: 外れるまでに必要な、その部位への衝突の強さの合計 */
 export const BREAK = {
