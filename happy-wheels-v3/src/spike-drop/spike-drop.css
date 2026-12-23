@@ -1,0 +1,14 @@
+/* SPIKE DROP コンポーネント。ボタンや文字は canvas の中に描く（scenes/UIScene.js） */
+.spike-drop {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #26262a;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+
+.spike-drop:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.spike-drop canvas { display: block; width: 100% !important; height: 100% !important; }

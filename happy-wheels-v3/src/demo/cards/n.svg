@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 630 880" width="630" height="880">
+<g stroke="#1c1a18" stroke-width="7" stroke-linejoin="round">
+<path d="M8 7L96 7L181 9L275 12L361 8L446 8L530 7L618 13L623 135L622 253L618 380L622 504L623 621L621 749L620 867L533 867L449 873L359 868L275 871L187 873L97 869L11 869L7 746L13 621L6 502L8 379L10 254L14 130Z" fill="#a9aaa4"/>
+<path d="M47 128L125 128L199 132L275 130L356 127L426 128L508 131L580 129L579 201L578 274L585 348L584 419L578 485L586 561L581 634L507 633L428 628L353 627L276 634L199 626L121 627L50 629L46 555L52 487L46 412L44 342L49 270L44 201Z" fill="#d8d8d0"/>
+<path d="M313 199L329 235L352 273L371 314L408 317L449 321L494 329L466 355L427 382L397 410L406 457L414 493L430 539L393 516L355 496L317 475L278 492L238 520L207 542L211 498L224 456L234 412L200 385L165 358L138 323L181 326L222 314L266 311L284 276L294 232Z" fill="#a9aaa4"/>
+<g fill="#fff"><ellipse cx="282" cy="365" rx="27" ry="34"/><ellipse cx="345" cy="360" rx="34" ry="42"/></g>
+<path d="M255 440Q315 490 380 432Q360 500 315 498Q270 496 255 440Z" fill="#7b2a28"/>
+<path d="M49 660L138 663L224 657L318 657L406 658L495 662L584 660L584 674L583 690L584 708L582 721L579 734L583 752L495 753L402 751L317 752L223 754L139 750L48 751L50 736L46 721L51 704L46 691L50 675Z" fill="#f3eee0"/></g>
+<g fill="#1c1a18"><circle cx="291" cy="374" r="8"/><circle cx="337" cy="352" r="9"/>
+<text x="56" y="105" font-family="Comic Sans MS, Chalkboard SE, Marker Felt, sans-serif" font-weight="700" font-size="80">N</text><text x="315" y="724" text-anchor="middle" font-family="Comic Sans MS, Chalkboard SE, Marker Felt, sans-serif" font-weight="700" font-size="50">NORMAL</text>
+<text x="570" y="835" text-anchor="end" font-family="Comic Sans MS, Chalkboard SE, Marker Felt, sans-serif" font-weight="700" font-size="20">SAMPLE CARD</text></g>
+<g fill="#f3eee0" stroke="#1c1a18" stroke-width="4" stroke-linejoin="round"><path d="M315 776L321 788L337 790L324 801L328 815L314 808L301 814L305 800L294 791L310 788Z"/></g></svg>
