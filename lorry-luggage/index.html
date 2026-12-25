@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lorry Luggage</title>
+<link rel="icon" href="data:,">
+<style>
+html, body { margin: 0; height: 100%; background: #141a30; overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100dvh; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; }
+#stage { flex: 1; min-height: 0; }
+#bar { display: grid; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: #141a30; }
+#bar div { display: flex; justify-content: center; gap: 6px; }
+#bar button { flex: 0 1 92px; min-height: 44px; padding: 0 4px; border: 1px solid #5d6888; border-radius: 8px; background: none; color: #eef1fa; font: 700 15px inherit; font-family: inherit; cursor: pointer; }
+#bar button[aria-pressed="true"] { background: #eef1fa; color: #141a30; }
+#bar button:focus-visible, #bar input:focus-visible { outline: 2px solid #f2b565; outline-offset: 2px; }
+#bar label { display: flex; align-items: center; gap: 8px; color: #eef1fa; font-size: 14px; white-space: nowrap; }
+#bar input { width: 96px; height: 44px; margin: 0; accent-color: #f2b565; }
+@media (orientation: landscape) and (max-height: 560px) { #bar { grid-auto-flow: column; justify-content: center; } #bar button { min-height: 40px; flex-basis: 76px; } }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="bar"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
