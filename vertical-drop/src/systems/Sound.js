@@ -15,9 +15,15 @@ export default class Sound {
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
 
+    /** ブラウザの制限で、画面に触れるまで音を出せない状態か */
+    get blocked() {
+        const { context, mute } = this.manager;
+        return !!context && !mute && context.state !== 'running';
+    }
+
     play(name, power = 1) {
-        const { context, locked, mute } = this.manager;
-        if (!context || locked || mute || context.state !== 'running') return;
+        const { context, mute } = this.manager;
+        if (!context || mute || context.state !== 'running') return;
         const now = context.currentTime;
         if (now - (this.last[name] ?? -1) < 0.07) return;
         this.last[name] = now;

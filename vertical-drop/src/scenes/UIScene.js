@@ -25,7 +25,7 @@ export default class UIScene extends Phaser.Scene {
     }
 
     create({ host, run, game }) {
-        Object.assign(this, { host, run, stage: game, result: null, zone: 0, points: 0, shown: 0, label: null });
+        Object.assign(this, { host, run, stage: game, result: null, zone: 0, points: 0, shown: 0, label: null, prompt: null });
         this.coinTexture();
         this.hud = this.buildHud();
         this.layout();
@@ -116,6 +116,20 @@ export default class UIScene extends Phaser.Scene {
         this.tweens.add({ targets: this.counter, scale: 1, duration, ease: 'Quad.easeOut' });
     }
 
+    /** 音を出せるようになるのを待っている間の案内。すぐ始まるときにちらつかないよう、少し待ってから出す */
+    updatePrompt() {
+        const { waiting, waited } = this.stage;
+        if (waiting && waited > 250 && !this.prompt) {
+            this.prompt = this.text(0, 40, 'タップしてスタート', 44);
+            this.tweens.add({ targets: this.prompt, scale: 1.08, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        } else if (!waiting && this.prompt) this.clearPrompt();
+    }
+
+    clearPrompt() {
+        this.prompt?.destroy();
+        this.prompt = null;
+    }
+
     updatePoints(rate, delta) {
         const { points } = this.stage;
         if (points > this.points) {
@@ -130,6 +144,7 @@ export default class UIScene extends Phaser.Scene {
     update(_, delta) {
         this.rays?.setAngle(this.rays.angle + 0.12);
         if (this.result) return;
+        this.updatePrompt();
         const y = this.stage.hero.y;
         const rate = Phaser.Math.Clamp((y - START_Y) / (SHAFT.narrow - START_Y), 0, 1);
         this.updatePoints(rate, delta);
@@ -160,6 +175,7 @@ export default class UIScene extends Phaser.Scene {
         const { run, stage } = this;
         const { config, card, zone, equipment, premium } = run;
         this.result = true;
+        this.clearPrompt();
         this.hud.setVisible(false);
         this.veil = this.add.rectangle(0, 0, 10, 10, 0x14100e, 0.72);
         if (config.rays) this.rays = this.add.graphics().setAlpha(0.85);

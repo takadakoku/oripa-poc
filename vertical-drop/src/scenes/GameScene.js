@@ -72,7 +72,20 @@ export default class GameScene extends Phaser.Scene {
         this.events.once('shutdown', () => this.scale.off('resize', this.fit, this));
         const mute = () => (this.sound.mute = !this.sound.mute);
         this.input.keyboard.on('keydown-M', mute);
+        this.awaitSound();
         this.scene.launch('UIScene', { host, run, game: this });
+    }
+
+    /** 音を出せないうちは、始めずに待つ。画面に触れても出せるようにならないときは、音なしで始める */
+    awaitSound() {
+        this.waiting = this.sfx.blocked;
+        this.waited = 0; // 待った時間(ms)
+        this.giveUp = Infinity;
+        if (!this.waiting) return;
+        const touched = () => (this.giveUp = Math.min(this.giveUp, this.waited + 600));
+        const names = ['pointerup', 'keydown'];
+        names.forEach((name) => window.addEventListener(name, touched));
+        this.events.once('shutdown', () => names.forEach((name) => window.removeEventListener(name, touched)));
     }
 
     fit() {
@@ -103,6 +116,11 @@ export default class GameScene extends Phaser.Scene {
 
     step() {
         const { hero, stage } = this;
+        if (this.waiting) {
+            this.waited += PHYSICS.step;
+            this.waiting = this.sfx.blocked && this.waited < this.giveUp;
+            return;
+        }
         this.clock += PHYSICS.step;
         if (this.phase === 'wait') {
             // 止まった状態から、板を離れる速さになるまで加速する
