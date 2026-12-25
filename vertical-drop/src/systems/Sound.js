@@ -1,4 +1,9 @@
-/** 効果音。ファイルを使わず、その場で合成する */
+import { COIN_SOUND } from '../config.js';
+
+/** 読み込む音のファイル。[名前, URL]。coin.mp3 を置いていなければ空になり、合成した音を使う */
+export const SOUND_FILES = Object.values(import.meta.glob('../assets/sounds/coin.mp3', { eager: true, query: '?url', import: 'default' })).map((url) => ['coin', url]);
+
+/** 効果音。ポイントが増える音だけファイルで、ほかはその場で合成する */
 export default class Sound {
     constructor(manager) {
         this.manager = manager; // Phaser の音声管理（ミュートと、最初のタップでの再生許可を任せる）
@@ -96,8 +101,19 @@ export default class Sound {
         });
     }
 
-    /** level 0〜1。深いほど高い音 */
+    /** ポイントが増えた。level 0〜1 は深さで、ファイルがないときの代わりの音の高さに使う */
     coin(level) {
+        const buffer = this.manager.game.cache.audio.get('coin');
+        if (buffer) {
+            const { context, destination } = this.manager;
+            const source = context.createBufferSource();
+            const gain = context.createGain();
+            source.buffer = buffer;
+            gain.gain.value = COIN_SOUND.volume;
+            source.connect(gain).connect(destination);
+            source.start(this.t, COIN_SOUND.skip);
+            return;
+        }
         const f = 880 * 2 ** level;
         this.tone('square', f, f, 0.06, 0.07);
         this.tone('square', f * 1.335, f * 1.33, 0.22, 0.07, 0.06);

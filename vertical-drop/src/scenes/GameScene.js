@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ACTIVE, BREAK, HANG, MIN_VIEW_HEIGHT, PHYSICS, SPIKE, START_X, START_Y, STEP_OFF, WIDTH } from '../config.js';
+import { ACTIVE, BREAK, HANG, HERO_AT, MIN_VIEW_HEIGHT, PHYSICS, SPIKE, START_X, START_Y, STEP_OFF, WIDTH } from '../config.js';
 import { IMAGES } from '../characters.js';
 import Gore from '../effects/Gore.js';
 import Sparks from '../effects/Sparks.js';
@@ -13,7 +13,7 @@ import Random from '../random.js';
 import Items from '../objects/Items.js';
 import Ragdoll from '../objects/Ragdoll.js';
 import Stage from '../objects/Stage.js';
-import Sound from '../systems/Sound.js';
+import Sound, { SOUND_FILES } from '../systems/Sound.js';
 
 /** 自動で落下し、トゲに当たって壊れながら、はじめに決めた深さで終わるまで */
 export default class GameScene extends Phaser.Scene {
@@ -23,6 +23,7 @@ export default class GameScene extends Phaser.Scene {
 
     preload() {
         for (const [key, url] of Object.entries(IMAGES)) this.load.image(key, url);
+        for (const [key, url] of SOUND_FILES) this.load.audio(key, url);
     }
 
     /** run: VerticalDrop.newRun() で決めた、今回の内容 */
@@ -255,8 +256,11 @@ export default class GameScene extends Phaser.Scene {
 
     /** 落下の先が見えるよう、キャラクターを画面の上寄りに置く */
     follow(delta) {
-        const target = this.hero.parts.torso.view.y + this.viewHeight * 0.14;
-        this.camY += (target - this.camY) * (1 - 0.86 ** (delta / PHYSICS.step));
+        const keep = 0.86; // 1 step ごとに残る、目標との差の割合
+        // 落下中はカメラが遅れて付いていくので、その分だけ先を狙う
+        const lead = this.hero.falling && !this.ended ? (PHYSICS.maxFall * keep) / (1 - keep) : 0;
+        const target = this.hero.parts.torso.view.y + this.viewHeight * (0.5 - HERO_AT) + lead;
+        this.camY += (target - this.camY) * (1 - keep ** (delta / PHYSICS.step));
         this.cameras.main.centerOn(WIDTH / 2, this.camY);
     }
 
@@ -311,7 +315,6 @@ export default class GameScene extends Phaser.Scene {
         const heavy = hits > 1;
         sparks.burst(x, y, heavy ? 60 : 28, 'metal', heavy ? 15 : 10, hero.parts.torso.body.velocity.y * 0.6);
         sfx.play('clang', heavy ? 1.5 : 0.9);
-        this.scene.get('UIScene').guard(hits, this.spec.maxSpikeHits);
         this.rebound(nx);
     }
 
@@ -326,7 +329,6 @@ export default class GameScene extends Phaser.Scene {
         gore.splash(x, y, 14, { x: nx * 4, y: -3 }, 5);
         for (const { body } of hero.list) hero.Body.setVelocity(body, { x: nx * 6, y: -11.5 });
         sfx.play('blast');
-        this.scene.get('UIScene').shout('ギャーーッ!!');
     }
 
     /** 吹き飛んでいる間。回りながら飛び、落ち始めたら刺さる */

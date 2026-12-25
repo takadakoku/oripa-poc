@@ -1,6 +1,7 @@
 /** 長さは px（ステージの横幅 540）、速度は px/step（1 step = 1/60 秒） */
 export const WIDTH = 540;
 export const MIN_VIEW_HEIGHT = 760; // 縦に最低限見せる範囲
+export const HERO_AT = 0.33; // キャラクターを画面のどの高さに映すか。0 = 上端、0.5 = 中央
 
 /**
  * まっすぐな縦穴。top から narrow へ、左右の壁の間隔が gap[0] から gap[1] まで一定の割合で狭くなり、その先は同じ幅で続く。
@@ -21,10 +22,12 @@ export const SIGNS = [[620, 'Good luck!'], [2250, 'Ouch!'], [3950, 'Mind the spi
 export const POINTS = {
     unit: 'pt',
     from: 500, // 増え始める深さ
-    every: 250, // この距離を落ちるごとに増える
+    every: 500, // この距離を落ちるごとに増える。大きいほどゆっくり
     // 1 回に増える量。[始まる深さ, 量]
     gains: [[0, 100], [1800, 200], [2700, 300], [3500, 500], [4300, 800], [5200, 1000], [6100, 1500], [7000, 2000], [7700, 3000], [8350, 5000]],
 };
+/** ポイントが増えたときの音（assets/sounds/coin.mp3）。volume 音量（1 = 元のまま） / skip 頭の無音を飛ばす長さ(秒) */
+export const COIN_SOUND = { volume: 1, skip: 0.07 };
 /** 拾うと、それまでのポイントの合計が倍になるアイテム */
 export const ITEMS = {
     from: 1600, // 最初の候補の深さ
@@ -57,7 +60,7 @@ export const SPIKE = {
 export const PHYSICS = {
     step: 1000 / 60,
     gravity: 1,
-    maxFall: 12.5,
+    maxFall: 9, // 下降速度の上限。小さいほど遅い
     maxLimb: 9, // 体の中心に対する手足の速さの上限（関節が伸びて見えるのを防ぐ）
     maxSpin: 0.35,
     kick: 4.2, // トゲに当たったときの弾かれ方

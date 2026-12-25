@@ -110,20 +110,6 @@ export default class UIScene extends Phaser.Scene {
         this.popCounter(fx.pop, fx.hold);
     }
 
-    /** 体の下に、短い言葉を出す（上は倍率の表示が使う） */
-    shout(value, color = '#ffffff', stroke = '#a3161b', size = 54) {
-        const { hero, camY } = this.stage;
-        const label = this.text(0, hero.parts.torso.view.y - camY + 185, value, size, color, stroke).setAngle(-5).setScale(0.2);
-        this.tweens.add({ targets: label, scale: 1, duration: 180, ease: 'Back.easeOut' });
-        this.tweens.add({ targets: label, y: label.y - 40, alpha: 0, delay: 700, duration: 300, onComplete: () => label.destroy() });
-    }
-
-    /** 鎧が防いだ */
-    guard(count, max) {
-        if (count < max) this.shout('ガード!', '#e8f0fa', '#34456b', 50);
-        else this.shout('鎧 全損!!', '#ffe14a', '#a3161b', 58);
-    }
-
     popCounter(scale, duration) {
         this.tweens.killTweensOf(this.counter);
         this.counter.setScale(scale);
